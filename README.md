@@ -16,7 +16,8 @@ the menu's update button fetches new versions.
 | tap a die | keep it on the shelf / back |
 | tap a box | pick it (it shows what it would do); tap it again to use it |
 | phone back | the menu |
+| menu: TURN | AUTO (follows the phone, upright or sideways), SIDEWAYS, UPRIGHT - kept for next time |
 
 Tests: `godot --headless --path . --script res://tests/spot.gd`.
 Build: `build_apk.bat`. Release: `python tools/release.py 0.2 "what changed"`.
-Icon: `python tools/make_icon.py`. Dev: `--run`, `--fight <n>`.
+Icon: `python tools/make_icon.py`. Dev: `--run`, `--fight <n>`, `--upright` (a tall window).

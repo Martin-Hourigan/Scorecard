@@ -33,6 +33,7 @@ func _run() -> void:
 	await _turns()
 	await _keep()
 	await _finds_and_end()
+	await _upright()
 	print("SPOT %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails else 0)
 
@@ -133,6 +134,43 @@ func _keep() -> void:
 		t += 1
 	check(d.read_value() == before and g.table.kept.has(d), "  rolled again: the kept one stays as it was")
 	check(g.hud.rows().size() == g.card.size(), "the card shows every box")
+
+
+## Held upright: everything laid out for a tall screen; dice still roll in the tray.
+func _upright() -> void:
+	g.fixed_d6 = []
+	g.follow_screen = false
+	g.new_run()
+	g.set_layout(true)
+	await frames(3)
+	check(Vector2(root.content_scale_size) == Vector2(216, 384), "upright: a 216x384 screen")
+	var inside := true
+	for r in g.hud.rows():
+		inside = inside and g.L.card.encloses(r[1])
+	check(inside and g.hud.rows().size() == g.card.size(), "  every box on the card, in two columns")
+	g.roll()
+	var t := 0
+	while not g.rolled and t < 600:
+		await physics_frame
+		t += 1
+	var in_tray := true
+	for d in g.table.dice:
+		in_tray = in_tray and g.L.tray.grow(4).has_point(g.table.screen(d.global_position))
+	check(g.rolled and in_tray, "  a throw lands and lines up in the tray", "%d frames" % t)
+	g.roll()
+	await frames(10)
+	g.set_layout(false)
+	await frames(3)
+	check(g.rolled and g.table.state == "idle", "turned mid-throw: the dice are read where they are")
+	in_tray = true
+	for d in g.table.dice:
+		in_tray = in_tray and g.L.tray.grow(4).has_point(g.table.screen(d.global_position))
+	check(in_tray and Vector2(root.content_scale_size) == Vector2(384, 216), "  sideways again, the dice in the tray")
+	var before: String = g.turn
+	g.next_turn()
+	check(g.turn != before, "the TURN button: %s -> %s" % [before, g.turn])
+	while g.turn != "auto":
+		g.next_turn()
 
 
 func _finds_and_end() -> void:

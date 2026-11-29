@@ -36,6 +36,14 @@ leather dice cup are pixel art lying on the table.
 - Tap a box once to pick (shows its number), again to use. Tap the tray or
   cup to roll. A die propped on another is read by the face most nearly up.
 
+## v0.2: upright too (Martin)
+- "Have a profile orientation too for mobile and ... an auto rotate option".
+  Upright the screen is 216x384: enemy, token, health and cup across the top,
+  tray and shelf in the middle, the scorecard in two columns along the bottom
+  (scripts/layout.gd). Turning mid-throw reads the dice where they are.
+- Menu TURN button: AUTO (default, follows the phone) / SIDEWAYS / UPRIGHT,
+  saved in user://settings.cfg.
+
 ## Open
 - Upgrading boxes and dice (better faces, loaded dice, d8s) - not built.
 - More than one card refresh rule? Enemies with dice of their own?

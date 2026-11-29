@@ -1,13 +1,11 @@
 extends Node3D
 ## The table, seen from straight above (an orthographic camera, so a pixel of
-## the 384x216 screen is always the same patch of table): dark wood, a felt
+## the screen is always the same patch of table): dark wood, a felt
 ## tray the dice are thrown into, and below it a narrow shelf where kept dice
 ## wait. The dice are real physics; once they settle each is read and lined up
 ## facing the camera.
 
 const PPU := 18.0  # screen pixels per world unit
-const TRAY := Rect2(130, 6, 164, 172)  # where the dice roll (screen px)
-const SHELF := Rect2(130, 182, 164, 28)  # where kept dice wait
 const SETTLE_TIME := 0.08
 const ROLL_TIMEOUT := 6.0
 const DAMP := [1.2, 3.0]  # linear, angular: tumbling freely
@@ -24,21 +22,27 @@ var state := "idle"  # idle, rolling, lining
 var _still := 0.0
 var _roll_t := 0.0
 var _seq := 0
+var TRAY := Rect2()  # where the dice roll (screen px), from the layout
+var SHELF := Rect2()  # where kept dice wait
+var _half := Vector2(192, 108)  # the middle of the screen
+var _areas: Node3D  # the tray and shelf (rebuilt when the phone turns)
+var _felt_mat: Material
+var _shelf_mat: Material
+var _rim_mat: Material
 
 
 ## Screen pixel -> point on the table top (y 0).
-static func world(p: Vector2) -> Vector3:
-	return Vector3((p.x - 192.0) / PPU, 0.0, (p.y - 108.0) / PPU)
+func world(p: Vector2) -> Vector3:
+	return Vector3((p.x - _half.x) / PPU, 0.0, (p.y - _half.y) / PPU)
 
 
-static func screen(w: Vector3) -> Vector2:
-	return Vector2(192.0 + w.x * PPU, 108.0 + w.z * PPU)
+func screen(w: Vector3) -> Vector2:
+	return Vector2(_half.x + w.x * PPU, _half.y + w.z * PPU)
 
 
-func build() -> void:
+func build(layout: Dictionary) -> void:
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 216.0 / PPU
 	camera.position = Vector3(0, 40, 0)
 	camera.rotation_degrees = Vector3(-90, 0, 0)  # looking down; screen up is -z
 	camera.far = 100.0
@@ -58,13 +62,39 @@ func build() -> void:
 	we.environment = env
 	add_child(we)
 	var table_mat := PixelTex.material(PixelTex.wood(Color(0.3, 0.19, 0.12), 3), "world")
-	var felt_mat := PixelTex.material(PixelTex.felt(), "world")
-	var shelf_mat := PixelTex.material(PixelTex.felt(), "world")
-	shelf_mat.albedo_color = Color(0.75, 0.75, 0.75)
-	var rim_mat := PixelTex.material(PixelTex.wood_grain(Color(0.45, 0.3, 0.18), 5), "world")
-	_box(Vector3(0, -0.6, 0), Vector3(60, 1.0, 40), table_mat, true)
-	_area(TRAY, felt_mat, true)
-	_area(SHELF, shelf_mat, false)
+	_felt_mat = PixelTex.material(PixelTex.felt(), "world")
+	_shelf_mat = PixelTex.material(PixelTex.felt(), "world")
+	_shelf_mat.albedo_color = Color(0.75, 0.75, 0.75)
+	_rim_mat = PixelTex.material(PixelTex.wood_grain(Color(0.45, 0.3, 0.18), 5), "world")
+	_box(self, Vector3(0, -0.6, 0), Vector3(60, 1.0, 60), table_mat, true)
+	set_layout(layout)
+
+
+## The phone turned (or the start): the camera to the new screen, the tray
+## and shelf where the layout puts them, the dice back in their places.
+func set_layout(layout: Dictionary) -> void:
+	_half = Vector2(layout.size) * 0.5
+	camera.size = layout.size.y / PPU
+	TRAY = layout.tray
+	SHELF = layout.shelf
+	if _areas != null:
+		_areas.free()
+	_areas = Node3D.new()
+	add_child(_areas)
+	_area(TRAY, _felt_mat, true)
+	_area(SHELF, _shelf_mat, false)
+	if dice.is_empty():
+		return
+	if state == "rolling":  # turned mid-throw: read them where they are
+		_seq += 1
+		for d in dice:
+			if not kept.has(d):
+				d.hold()
+		state = "idle"
+		line_up(0.0)
+		settled.emit()
+	else:
+		line_up(0.0)
 
 
 ## A sunken felt area with a wooden rim; the tray also gets walls up to a lid
@@ -75,19 +105,19 @@ func _area(r: Rect2, mat: Material, walls: bool) -> void:
 	var c := (a + b) * 0.5
 	var size := b - a
 	var t := 0.35
-	var rim_mat := PixelTex.material(PixelTex.wood_grain(Color(0.45, 0.3, 0.18), 5), "world")
-	_box(Vector3(c.x, -0.08, c.z), Vector3(size.x, 0.16, size.z), mat, true)
+	var p := _areas
+	_box(p, Vector3(c.x, -0.08, c.z), Vector3(size.x, 0.16, size.z), mat, true)
 	for s in [-1, 1]:
-		_box(Vector3(c.x + s * (size.x * 0.5 + t * 0.5), 0.3, c.z), Vector3(t, 0.6, size.z + t * 2), rim_mat, true)
-		_box(Vector3(c.x, 0.3, c.z + s * (size.z * 0.5 + t * 0.5)), Vector3(size.x, 0.6, t), rim_mat, true)
+		_box(p, Vector3(c.x + s * (size.x * 0.5 + t * 0.5), 0.3, c.z), Vector3(t, 0.6, size.z + t * 2), _rim_mat, true)
+		_box(p, Vector3(c.x, 0.3, c.z + s * (size.z * 0.5 + t * 0.5)), Vector3(size.x, 0.6, t), _rim_mat, true)
 	if walls:
 		for s in [-1, 1]:
-			_box(Vector3(c.x + s * (size.x * 0.5 + t * 0.5), 5, c.z), Vector3(t, 10, size.z + t * 2), null, false)
-			_box(Vector3(c.x, 5, c.z + s * (size.z * 0.5 + t * 0.5)), Vector3(size.x, 10, t), null, false)
-		_box(Vector3(c.x, 10, c.z), Vector3(size.x, 0.4, size.z), null, false)
+			_box(p, Vector3(c.x + s * (size.x * 0.5 + t * 0.5), 5, c.z), Vector3(t, 10, size.z + t * 2), null, false)
+			_box(p, Vector3(c.x, 5, c.z + s * (size.z * 0.5 + t * 0.5)), Vector3(size.x, 10, t), null, false)
+		_box(p, Vector3(c.x, 10, c.z), Vector3(size.x, 0.4, size.z), null, false)
 
 
-func _box(pos: Vector3, size: Vector3, mat: Material, visible_mesh: bool) -> void:
+func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, visible_mesh: bool) -> void:
 	var body := StaticBody3D.new()
 	body.position = pos
 	var phys := PhysicsMaterial.new()
@@ -106,7 +136,7 @@ func _box(pos: Vector3, size: Vector3, mat: Material, visible_mesh: bool) -> voi
 		mi.mesh = bm
 		mi.material_override = mat
 		body.add_child(mi)
-	add_child(body)
+	parent.add_child(body)
 
 
 ## The dice for this fight: n d6 and m d20, lined up unrolled.

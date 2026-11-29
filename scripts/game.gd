@@ -7,6 +7,8 @@ extends Node
 ## out, the card is fresh again. Then the enemy does what it showed it would.
 ## Your equipment writes the card; after each fight you take one of three
 ## finds. The last fight is the boss.
+## Held sideways or upright, the table is laid out to suit (scripts/layout.gd);
+## the menu's TURN button picks: AUTO (follows the phone), SIDEWAYS, UPRIGHT.
 
 const Data = preload("res://scripts/data.gd")
 const Rules = preload("res://scripts/rules.gd")
@@ -14,11 +16,18 @@ const TableScript = preload("res://scripts/table.gd")
 const HudScript = preload("res://scripts/hud.gd")
 const Update = preload("res://scripts/update.gd")
 const Pal = preload("res://scripts/pal.gd")
+const Layout = preload("res://scripts/layout.gd")
+
+const TURNS := ["auto", "sideways", "upright"]
+const SETTINGS := "user://settings.cfg"
 
 const ENEMY_BEAT := 0.6  # pause before the enemy acts
 
 var table
 var hud
+var L := {}  # the layout in use
+var turn := "auto"  # the TURN setting
+var follow_screen := true  # lay out to the screen's shape (tests turn it off)
 var mode := "menu"  # menu, fight, reward, over
 var won := false
 var busy := false  # the enemy's turn is playing out
@@ -37,7 +46,7 @@ var card: Array = []  # {id, def, used, wrote}
 var rolls_left := 0
 var rolled := false
 var selected := ""
-var popups: Array = []  # [screen pos, text, colour, time left]
+var popups: Array = []  # [enemy or you, text, colour, time left]
 var shake := {"enemy": 0.0, "you": 0.0}
 
 # scripted (tests): dice values set directly
@@ -56,9 +65,12 @@ var download: HTTPRequest
 
 
 func _ready() -> void:
+	_load_settings()
+	L = Layout.get_layout(_upright_now())
+	get_tree().root.content_scale_size = L.size
 	table = TableScript.new()
 	add_child(table)
-	table.build()
+	table.build(L)
 	table.settled.connect(_on_settled)
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -75,12 +87,14 @@ func _ready() -> void:
 
 
 ## For screenshots: --run (straight into the first fight), --fight <n>,
-## --gear a,b,c.
+## --gear a,b,c, --upright (the window stood on end, as a phone held upright).
 func _dev_args() -> void:
 	var args := OS.get_cmdline_args()
 	for i in args.size():
 		var v: String = args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
+			"--upright":
+				DisplayServer.window_set_size(Vector2i(648, 1152))
 			"--run":
 				new_run()
 			"--fight":
@@ -231,11 +245,11 @@ func use_box(id: String) -> void:
 				hit_enemy(n)
 			"block":
 				block += n
-				_pop(Vector2(330, 150), "+%d" % n, Color(0.55, 0.7, 0.85))
+				_pop("you", "+%d" % n, Color(0.55, 0.7, 0.85))
 			"heal":
 				var before := hp
 				hp = mini(max_hp, hp + n)
-				_pop(Vector2(330, 150), "+%d" % (hp - before), Color(0.5, 0.8, 0.45))
+				_pop("you", "+%d" % (hp - before), Color(0.5, 0.8, 0.45))
 	if card.all(func(x): return x.used):  # a full card: fresh again
 		for x in card:
 			x.used = false
@@ -251,7 +265,7 @@ func hit_enemy(n: int) -> void:
 	enemy.block -= soak
 	enemy.hp -= n - soak
 	shake.enemy = 0.25
-	_pop(Vector2(339, 60), "-%d" % (n - soak), Pal.RED if n > soak else Color(0.55, 0.7, 0.85))
+	_pop("enemy", "-%d" % (n - soak), Pal.RED if n > soak else Color(0.55, 0.7, 0.85))
 
 
 # ── The enemy's turn ───────────────────────────────────────────────────────────
@@ -270,7 +284,7 @@ func _enemy_turn() -> void:
 			hp -= n - soak
 			if n - soak > 0:
 				shake.you = 0.25
-			_pop(Vector2(339, 150), "-%d" % (n - soak), Pal.RED)
+			_pop("you", "-%d" % (n - soak), Pal.RED)
 		"block":
 			enemy.block = m[1]
 		"grow":
@@ -307,12 +321,15 @@ func take(find: String) -> void:
 	_start_fight()
 
 
-func _pop(at: Vector2, text: String, col: Color) -> void:
+## A number rising off the enemy's card or your health ("enemy" / "you").
+func _pop(at: String, text: String, col: Color) -> void:
 	popups.append([at, text, col, 0.8])
 
 
 func _process(delta: float) -> void:
 	update_note -= delta
+	if follow_screen and _upright_now() != L.upright:
+		set_layout(_upright_now())
 	for k in shake:
 		shake[k] = maxf(0.0, shake[k] - delta)
 	for p in popups:
@@ -327,6 +344,46 @@ func _notification(what: int) -> void:
 			get_tree().quit()
 		else:
 			mode = "menu"
+
+
+# ── Turning the phone ──────────────────────────────────────────────────────────
+
+## Whether to lay the table out upright: the screen is taller than wide.
+func _upright_now() -> bool:
+	var s := DisplayServer.window_get_size()
+	return s.y > s.x
+
+
+func set_layout(upright: bool) -> void:
+	L = Layout.get_layout(upright)
+	get_tree().root.content_scale_size = L.size
+	table.set_layout(L)
+
+
+## The TURN button: AUTO, SIDEWAYS, UPRIGHT in turn; kept for next time.
+func next_turn() -> void:
+	turn = TURNS[(TURNS.find(turn) + 1) % TURNS.size()]
+	_apply_turn()
+	var cf := ConfigFile.new()
+	cf.set_value("screen", "turn", turn)
+	cf.save(SETTINGS)
+
+
+func _load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS) == OK:
+		turn = str(cf.get_value("screen", "turn", "auto"))
+	_apply_turn()
+
+
+func _apply_turn() -> void:
+	match turn:
+		"auto":
+			DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR)
+		"sideways":
+			DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+		"upright":
+			DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_PORTRAIT)
 
 
 # ── Updates (phones) ───────────────────────────────────────────────────────────
