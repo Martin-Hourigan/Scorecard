@@ -8,7 +8,7 @@ class_name Polyhedra
 
 const PHI := 1.6180339887
 const SIDES := [4, 6, 8, 10, 12, 20]
-const RADIUS := {4: 1.35, 6: 1.1, 8: 1.15, 10: 1.1, 12: 1.1, 20: 1.15}
+const RADIUS := {4: 1.35, 6: 1.1, 8: 1.15, 10: 1.1, 12: 1.1, 20: 1.3}  # a big d20, so its numbers read under the pixel filter
 
 
 static func build(sides: int) -> Dictionary:

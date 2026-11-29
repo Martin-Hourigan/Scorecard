@@ -48,6 +48,9 @@ var rolls_left := 0
 var rolled := false
 var selected := ""
 var popups: Array = []  # [enemy or you, text, colour, time left]
+var sheet := 0.0  # upright: how far the scorecard is drawn up (0 tucked away, 1 all showing)
+var sheet_to := 0.0  # where it's sliding to
+var sheet_held := false  # a finger is dragging it
 var shake := {"enemy": 0.0, "you": 0.0}
 
 # scripted (tests): dice values set directly
@@ -237,9 +240,10 @@ func _entry(id: String) -> Dictionary:
 func use_box(id: String) -> void:
 	var e := _entry(id)
 	var n := preview(e)
-	e.used = true
+	e.used = not e.def.get("always", false)  # an always box stays, ready for next turn
 	e.wrote = maxi(n, 0)
 	selected = ""
+	sheet_to = 0.0
 	if n > 0:
 		match e.def.effect:
 			"damage":
@@ -251,7 +255,7 @@ func use_box(id: String) -> void:
 				var before := hp
 				hp = mini(max_hp, hp + n)
 				_pop("you", "+%d" % (hp - before), Color(0.5, 0.8, 0.45))
-	if card.all(func(x): return x.used):  # a full card: fresh again
+	if card.all(func(x): return x.used or x.def.get("always", false)):  # a full card: fresh again
 		for x in card:
 			x.used = false
 			x.wrote = 0
@@ -333,6 +337,8 @@ func _process(delta: float) -> void:
 		set_layout(_upright_now())
 	for k in shake:
 		shake[k] = maxf(0.0, shake[k] - delta)
+	if not sheet_held:
+		sheet = move_toward(sheet, sheet_to, delta * 5.0)
 	for p in popups:
 		p[3] -= delta
 	popups = popups.filter(func(p): return p[3] > 0.0)

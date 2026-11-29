@@ -4,17 +4,19 @@ extends RefCounted
 ## Sideways: the scorecard down the left, the tray in the middle with the
 ## shelf under it, the enemy, its token, your health and the cup on the right.
 ## Upright: the enemy, its token, your health and the cup across the top, the
-## tray and shelf in the middle, the scorecard (two columns) along the bottom.
+## tray and shelf in the middle, the scorecard (two columns) along the bottom -
+## mostly tucked away below the screen (peek px show: its name and the first
+## row), dragged up to see the rest.
 
 
 static func get_layout(upright: bool) -> Dictionary:
 	if upright:
 		return {
 			"upright": true, "size": Vector2i(216, 384),
-			"card": Rect2(6, 272, 204, 106), "card_cols": 2,
+			"card": Rect2(6, 344, 204, 140), "card_cols": 2, "sheet": true, "peek": 34, "row_h": 17,
 			"enemy": Rect2(6, 6, 78, 98), "token": Vector2(104, 30),
 			"you": Rect2(124, 6, 86, 22), "cup": Rect2(146, 40, 42, 48),
-			"tray": Rect2(6, 112, 204, 124), "shelf": Rect2(6, 240, 204, 26),
+			"tray": Rect2(6, 112, 204, 184), "shelf": Rect2(6, 300, 204, 28),
 		}
 	return {
 		"upright": false, "size": Vector2i(384, 216),

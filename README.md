@@ -14,7 +14,8 @@ the menu's update button fetches new versions.
 |---|---|
 | tap the tray or the cup | roll (the lit dots on the cup are the rolls left) |
 | tap a die | keep it on the shelf / back |
-| tap a box | pick it (it shows what it would do); tap it again to use it |
+| tap a box | pick it (it shows what it would do); tap it again to use it. Boxes with a ring (Strike, Guard) are never crossed out |
+| upright: drag the scorecard up | see all of it (it tucks away again after you use a box) |
 | phone back | the menu |
 | menu: ROTATION | AUTO (follows the phone), PORTRAIT, LANDSCAPE - kept for next time |
 

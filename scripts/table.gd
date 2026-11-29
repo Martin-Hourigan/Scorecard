@@ -158,9 +158,20 @@ func set_dice(n6: int, n20: int) -> void:
 
 
 ## Where die i sits: in a row across the tray, or on the shelf below it.
+## How wide a die looks from above, lined up (screen px).
+func _width(d) -> float:
+	return 24.0 if d.sides == 6 else 2.0 * Polyhedra.RADIUS[d.sides] * 0.86 * PPU
+
+
 func _slot(i: int, on_shelf: bool) -> Vector3:
-	var gap := minf(24.0, (TRAY.size.x - 10.0) / maxf(1.0, dice.size()))
-	var x := TRAY.get_center().x + (i - (dice.size() - 1) * 0.5) * gap
+	var total := 0.0
+	for d in dice:
+		total += _width(d)
+	var squeeze := minf(1.0, (TRAY.size.x - 6.0) / total)  # more dice than fit: closer together
+	var x := TRAY.get_center().x - total * squeeze * 0.5
+	for k in i:
+		x += _width(dice[k]) * squeeze
+	x += _width(dice[i]) * squeeze * 0.5
 	var y := SHELF.get_center().y if on_shelf else TRAY.get_center().y + 10.0
 	var w := world(Vector2(x, y))
 	w.y = dice[i].rest_height() if i < dice.size() else 1.0

@@ -52,7 +52,11 @@ func _rules() -> void:
 	for c in cases:
 		var got: int = Rules.base(c[0], c[1], c[2])
 		check(got == c[3], "%s on %s %s: %d" % [c[0], c[1], ("d20 %d" % c[2]) if c[2] else "", c[3]], str(got))
-	check(Rules.amount(Data.BOXES.slash, [5, 5, 1, 2, 3], 0) == 12, "Slash on a pair of 5s: 10 + 2")
+	for c in [["two_pair", [5, 5, 2, 2, 3], 14], ["two_pair", [5, 5, 5, 2, 3], -1], ["run2", [1, 3, 5, 6, 6], 11],
+			["run2", [1, 3, 5, 1, 3], -1], ["run3", [2, 3, 4, 6, 6], 9], ["ones", [1, 1, 4, 1, 6], 3], ["fives", [2, 3, 4, 6, 6], -1]]:
+		check(Rules.base(c[0], c[1], 0) == c[2], "%s on %s: %d" % c, str(Rules.base(c[0], c[1], 0)))
+	check(Rules.amount(Data.BOXES.strike, [5, 5, 1, 2, 3], 0) == 10, "Strike on a pair of 5s: 10")
+	check(Rules.amount(Data.BOXES.slash, [5, 5, 2, 2, 3], 0) == 18, "Slash on two pairs (5s, 2s): 14 + 4")
 	check(Rules.amount(Data.BOXES.block, [1, 2, 6, 3, 5], 0) == 12, "Block on 1, 2, 3: twice 6")
 
 
@@ -81,14 +85,14 @@ func _turns() -> void:
 	g.fixed_d6 = [5, 5, 2, 1, 3]
 	g.fixed_d20 = 7
 	var ehp: int = g.enemy.hp
-	g.tap_box("slash")
+	g.tap_box("strike")
 	check(g.selected == "", "no box before rolling")
 	g.roll()
-	g.tap_box("slash")
-	check(g.selected == "slash" and g.enemy.hp == ehp, "a box tapped: picked, not used yet")
-	g.tap_box("slash")
-	check(g.enemy.hp == ehp - 12, "  again: used - Slash on two 5s hits for 12", str(ehp - g.enemy.hp))
-	check(g._entry("slash").used, "  crossed out")
+	g.tap_box("strike")
+	check(g.selected == "strike" and g.enemy.hp == ehp, "a box tapped: picked, not used yet")
+	g.tap_box("strike")
+	check(g.enemy.hp == ehp - 10, "  again: used - Strike on two 5s hits for 10", str(ehp - g.enemy.hp))
+	check(not g._entry("strike").used, "  Strike (your hands) is always there: not crossed out")
 	var m: Array = g.enemy.def.moves[0]
 	check(g.hp == Data.PLAYER.hp - m[1], "the rat bites as it showed", str(g.hp))
 	check(g.rolls_left == Data.PLAYER.rolls and not g.rolled, "a new turn: rolls back, roll first")
@@ -166,6 +170,36 @@ func _upright() -> void:
 	for d in g.table.dice:
 		in_tray = in_tray and g.L.tray.grow(4).has_point(g.table.screen(d.global_position))
 	check(in_tray and Vector2(root.content_scale_size) == Vector2(384, 216), "  sideways again, the dice in the tray")
+	g.set_layout(true)
+	g.sheet = 0.0
+	g.sheet_to = 0.0
+	await frames(2)
+	var shown := 0
+	for r in g.hud.rows():
+		shown += 1 if r[1].end.y <= 384 else 0
+	check(shown == 2 and g.hud.rows()[0][0] == "strike", "upright, the card tucked away: only its first row (Strike, Guard) shows", str(shown))
+	g.hud.tap(Vector2(1, 1))  # nothing
+	var press := InputEventScreenTouch.new()
+	press.index = 3
+	press.pressed = true
+	press.position = Vector2(108, 384 - 34)
+	g.hud._input(press)
+	for k in 6:
+		var drag := InputEventScreenDrag.new()
+		drag.index = 3
+		drag.position = Vector2(108, 384 - 34 - (k + 1) * 25)
+		g.hud._input(drag)
+	var up := InputEventScreenTouch.new()
+	up.index = 3
+	up.pressed = false
+	up.position = Vector2(108, 384 - 34 - 150)
+	g.hud._input(up)
+	await frames(30)
+	var all_in := true
+	for r in g.hud.rows():
+		all_in = all_in and r[1].end.y <= 384
+	check(g.sheet == 1.0 and all_in, "  dragged up: all of it shows", "%.2f" % g.sheet)
+	g.set_layout(false)
 	var before: String = g.rotation
 	g.next_rotation()
 	check(g.rotation != before, "the ROTATION button: %s -> %s" % [before, g.rotation])
@@ -180,13 +214,13 @@ func _finds_and_end() -> void:
 	g.fixed_d20 = 20
 	g.enemy.hp = 1
 	g.roll()
-	g.tap_box("slash")
-	g.tap_box("slash")
+	g.tap_box("strike")
+	g.tap_box("strike")
 	check(g.mode == "reward" and g.finds.size() == 3, "an enemy down: three finds to pick from", str(g.finds))
 	var f: String = g.finds[0]
 	g.take(f)
 	check(g.mode == "fight" and g.fight_i == 1 and (f == "rest" or g.gear.has(f)), "  one taken, on to the next fight", f)
-	if f != "rest" and f != "coin" and f != "die":
+	if Data.GEAR.has(f) and not Data.GEAR[f].boxes.is_empty():
 		var boxes: Array = Data.GEAR[f].boxes
 		check(g._entry(boxes[0]).has("id"), "  its boxes are on the card")
 	g.fight_i = Data.RUN.size() - 1

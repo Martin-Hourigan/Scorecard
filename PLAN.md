@@ -44,6 +44,21 @@ leather dice cup are pixel art lying on the table.
 - Menu ROTATION button (Martin named it): AUTO (default) / PORTRAIT / LANDSCAPE,
   saved in user://settings.cfg.
 
+## More combinations, always-there boxes, the sheet (Martin)
+- "more yahtzee combinations ... always have a pair, or 2 in a row for basic
+  attack and block". Your hands now: STRIKE (pair, damage = the pair) and
+  GUARD (2 in a row, block = the two) - never crossed out, usable every turn
+  (a small ring by the name); plus Chance and Ruin as before.
+- New patterns: two pairs, 2 / 3 in a row, ones..sixes. Sword: Slash (two
+  pairs +4), Cleave, Thrust. Shield: Block, Parry (3 in a row +4), Shield
+  wall. New finds: daggers (Flurry: 3 in a row +5; Stab: ones x6), mace
+  (Crush: full house 26; Bash: two pairs x1.5). Numbers MY CALLS.
+- Upright, the scorecard is a sheet mostly tucked below the screen: its name
+  and first row (Strike, Guard) show; drag it up to see it all (or tap its
+  top); it tucks away again once a box is used. Sideways it stays a column.
+- The d20 is bigger and every die's texture is unfiltered, so its numbers
+  read under the pixel filter.
+
 ## Open
 - Upgrading boxes and dice (better faces, loaded dice, d8s) - not built.
 - More than one card refresh rule? Enemies with dice of their own?

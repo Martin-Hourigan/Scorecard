@@ -22,6 +22,13 @@ static func base(need: String, d6: Array, d20: int) -> int:
 				if c[v] >= k:
 					return v * k
 			return -1
+		"two_pair":
+			var best := -1
+			for a in range(1, 7):
+				for b in range(a + 1, 7):
+					if c[a] >= 2 and c[b] >= 2:
+						best = maxi(best, (a + b) * 2)
+			return best
 		"full":
 			var best := -1
 			for a in range(1, 7):
@@ -29,8 +36,8 @@ static func base(need: String, d6: Array, d20: int) -> int:
 					if a != b and c[a] >= 3 and c[b] >= 2:
 						best = maxi(best, a * 3 + b * 2)
 			return best
-		"small", "large":
-			var n := 4 if need == "small" else 5
+		"run2", "run3", "small", "large":
+			var n: int = {"run2": 2, "run3": 3, "small": 4, "large": 5}[need]
 			var best := -1
 			for start in range(1, 8 - n):
 				var ok := true
@@ -52,8 +59,9 @@ static func base(need: String, d6: Array, d20: int) -> int:
 			for v in d6:
 				s += v
 			return s
-		"sixes":
-			return c[6] * 6 if c[6] > 0 else -1
+		"ones", "twos", "threes", "fours", "fives", "sixes":
+			var v: int = ["ones", "twos", "threes", "fours", "fives", "sixes"].find(need) + 1
+			return c[v] * v if c[v] > 0 else -1
 		"twenty":
 			return 20 if d20 == 20 else -1
 		"d20":

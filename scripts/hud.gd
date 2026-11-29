@@ -16,24 +16,89 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+var _sheet_id := -1  # the touch on the scorecard sheet (upright)
+var _sheet_from := Vector2.ZERO
+var _sheet_start := 0.0
+var _sheet_moved := false
+
+
 func _input(e: InputEvent) -> void:
-	if e is InputEventScreenTouch and e.pressed:
-		tap(e.position)
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			if _on_sheet(e.position):
+				_sheet_id = e.index
+				_sheet_from = e.position
+				_sheet_start = game.sheet
+				_sheet_moved = false
+			else:
+				tap(e.position)
+		elif e.index == _sheet_id:
+			_sheet_release(e.position)
+		get_viewport().set_input_as_handled()
+	elif e is InputEventScreenDrag and e.index == _sheet_id:
+		if _sheet_from.distance_to(e.position) > 4.0:
+			_sheet_moved = true
+			game.sheet_held = true
+		if _sheet_moved:
+			game.sheet = clampf(_sheet_start + (_sheet_from.y - e.position.y) / maxf(1.0, _sheet_travel()), 0.0, 1.0)
 		get_viewport().set_input_as_handled()
 
 
-## The card's rows: [box id, rect], down one column or two.
-func rows() -> Array:
+## Upright, in a fight: is this point on the scorecard sheet?
+func _on_sheet(p: Vector2) -> bool:
+	return game.mode == "fight" and game.L.get("sheet", false) and card_rect().has_point(p)
+
+
+## Let go of the sheet: dragged, it settles open or tucked away; just
+## tapped, a box is tapped - or, on its top edge, it opens or tucks away.
+func _sheet_release(p: Vector2) -> void:
+	_sheet_id = -1
+	game.sheet_held = false
+	if _sheet_moved:
+		game.sheet_to = 1.0 if game.sheet > (0.3 if _sheet_start < 0.5 else 0.7) else 0.0
+		return
+	for r in rows():
+		if r[1].has_point(p):
+			game.tap_box(r[0])
+			return
+	game.sheet_to = 0.0 if game.sheet_to > 0.5 else 1.0
+
+
+## How far the sheet slides between tucked away and all showing.
+func _sheet_travel() -> float:
+	return maxf(0.0, _card_height() - float(game.L.peek))
+
+
+func _card_height() -> float:
+	var per := ceili(game.card.size() / float(game.L.card_cols))
+	return 18.0 + per * float(game.L.get("row_h", 17)) + 4.0
+
+
+## Where the scorecard is now: fixed sideways; upright, as far up as it's drawn.
+func card_rect() -> Rect2:
 	var card: Rect2 = game.L.card
+	if not game.L.get("sheet", false):
+		return card
+	var h := _card_height()
+	var top: float = game.L.size.y - game.L.peek - _sheet_travel() * game.sheet
+	return Rect2(card.position.x, top, card.size.x, h)
+
+
+## The card's rows: [box id, rect], down one column or two.
+## Two columns fill across, a row at a time, so the first row (your hands'
+## boxes) is the one that shows with the sheet tucked away.
+func rows() -> Array:
+	var card := card_rect()
 	var cols: int = game.L.card_cols
 	var out := []
 	var n: int = game.card.size()
 	var per := ceili(n / float(cols))
-	var h := minf(20.0, floorf((card.size.y - 18.0) / maxf(1.0, per)))
+	var h: float = game.L.get("row_h", minf(20.0, floorf((card.size.y - 18.0) / maxf(1.0, per))))
 	var w := floorf((card.size.x - 6.0) / cols)
 	for i in n:
-		var col := i / per
-		out.append([game.card[i].id, Rect2(card.position.x + 3 + col * w, card.position.y + 16 + (i % per) * h, w - (2 if cols > 1 else 0), h)])
+		var col := i % cols
+		var row := i / cols
+		out.append([game.card[i].id, Rect2(card.position.x + 3 + col * w, card.position.y + 16 + row * h, w - (2 if cols > 1 else 0), h)])
 	return out
 
 
@@ -130,8 +195,10 @@ func _draw() -> void:
 
 
 func _draw_card() -> void:
-	var card: Rect2 = game.L.card
+	var card := card_rect()
 	_paper(card)
+	if game.L.get("sheet", false):  # a little tab to pull it up by
+		draw_rect(Rect2(card.get_center().x - 10, card.position.y + 2, 20, 1), Pal.PAPER_DARK)
 	_text_mid(card.get_center().x, card.position.y + 5, "SCORECARD", Pal.INK)
 	draw_rect(Rect2(card.position.x + 3, card.position.y + 13, card.size.x - 6, 1), Pal.INK)
 	var rolled: bool = game.rolled and game.table.state == "idle"
@@ -140,17 +207,19 @@ func _draw_card() -> void:
 		var rc: Rect2 = r[1]
 		var y := rc.position.y
 		var name_col := Pal.INK if not e.used else Pal.PENCIL
-		_text(Vector2(rc.position.x + 2, y + 3), e.def.name, name_col)
-		_text(Vector2(rc.position.x + 2, y + 10), Data.NEED_TEXT[e.def.need], Pal.PENCIL)
+		_text(Vector2(rc.position.x + 2, y + 2), e.def.name, name_col)
+		_text(Vector2(rc.position.x + 2, y + 8), Data.NEED_TEXT[e.def.need], Pal.PENCIL)
 		draw_rect(Rect2(rc.position.x, rc.end.y - 1, rc.size.x, 1), Pal.RULE)
-		var right := Vector2(rc.end.x - 3, y + 3)
+		if e.def.get("always", false):  # a ring by the name: always there
+			draw_arc(Vector2(rc.position.x + Pal.width(e.def.name) + 5, y + 4), 2.0, 0.0, TAU, 8, Pal.PENCIL, 1.0)
+		var right := Vector2(rc.end.x - 3, y + 2)
 		if e.used:  # crossed out, what it did written in
-			draw_rect(Rect2(rc.position.x + 1, y + 5, Pal.width(e.def.name) + 2, 1), Pal.INK)
+			draw_rect(Rect2(rc.position.x + 1, y + 4, Pal.width(e.def.name) + 2, 1), Pal.INK)
 			_text_right(right, str(e.wrote) if e.wrote > 0 else "X", Pal.PENCIL)
 		elif rolled:
 			var n: int = game.preview(e)
 			_text_right(right, str(n) if n >= 0 else "-", Pal.RED if n >= 0 else Pal.PENCIL)
-		_effect_icon(Vector2(rc.end.x - 10, y + 10), e.def.effect, Pal.PENCIL)
+		_effect_icon(Vector2(rc.end.x - 10, y + 8), e.def.effect, Pal.PENCIL)
 		if game.selected == r[0]:  # ringed in pencil
 			draw_rect(rc.grow(-1), Pal.RED, false, 1.0)
 

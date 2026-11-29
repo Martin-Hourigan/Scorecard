@@ -155,6 +155,7 @@ func setup(p_sides: int) -> void:
 			edge_meshes[sides] = _chamfered_mesh(atlas_size) if EDGES == "chamfer" else _weathered_mesh(atlas_size)
 		mesh_inst.mesh = edge_meshes[sides]
 	body_material = PixelTex.material(PixelTex.texture(img))
+	body_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST  # no mipmaps: pips and numbers stay sharp at the low resolution
 	if carved_meshes.has(sides):
 		mesh_inst.mesh = carved_meshes[sides]  # surfaces carry body + ink materials
 	else:
