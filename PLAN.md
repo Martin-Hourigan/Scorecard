@@ -99,6 +99,24 @@ leather dice cup are pixel art lying on the table.
   it hit, pitch nudged. Dice now lie where they fell 0.5 s before lining up,
   and are read where they lie by 2.2 s (was 1.7).
 
+## v0.5: the map (Martin)
+- "some sort of decision making in the run, like how Slay the Spire has that
+  little map you can pick from, and then a boss at the end, shops, and rest
+  stops". The run is a map (scripts/run_map.gd): 7 floors, 4 lanes, 4 paths
+  climbing a lane over (or not) each floor, joining where they meet; the boss
+  on top. Floor 1 all fights; the floor before the boss all rest stops;
+  between: fight 50 / elite 14 (floor 3+) / shop 16 (floor 2+) / rest 16
+  (floor 3+) by weight; at least one shop. MY CALLS.
+- Gold: 12 a fight, 28 an elite, +0-6. Fights then finds (elites: equipment
+  only) then the equip screen, then the map.
+- Shop: three pieces of equipment you haven't got (40), a die (30), a mend
+  of 12 health (15, buy again). Tap to see, again to buy; LEAVE opens the
+  equip screen.
+- Rest stop: heals 35% of your health, then the equip screen.
+- GEAR on the map opens the equip screen any time between places.
+- Fights: floors 1-3 rat / wolf / bandit, 4-7 bandit / wolf / skeleton (new);
+  elite the knight; boss the ogre (95 health now).
+
 ## Open
 - Upgrading boxes and dice (better faces, loaded dice, d8s) - not built.
 - More than one card refresh rule? Enemies with dice of their own?

@@ -143,6 +143,10 @@ func tap(p: Vector2) -> void:
 					game.take(s[0])
 		"equip":
 			_tap_equip(p)
+		"map":
+			_tap_map(p)
+		"shop":
+			_tap_shop(p)
 		"fight":
 			for r in rows():
 				if r[1].has_point(p):
@@ -179,6 +183,15 @@ func _draw() -> void:
 	if game.mode == "menu":
 		_draw_menu()
 		return
+	if game.mode in ["map", "shop"] or game.enemy.is_empty():
+		if game.mode == "map":
+			_draw_map()
+		elif game.mode == "shop":
+			_draw_shop()
+		elif game.mode == "equip":
+			_draw_equip()
+		_draw_popups()
+		return
 	_draw_card()
 	_draw_enemy()
 	_draw_you()
@@ -190,8 +203,13 @@ func _draw() -> void:
 		var c: Vector2 = game.L.tray.get_center()
 		_paper(Rect2(c.x - 72, c.y - 30, 144, 60))
 		_text_mid(c.x, c.y - 16, "THE RUN IS WON" if game.won else "YOU FELL", Pal.INK, 2)
-		_text_mid(c.x, c.y + 8, "FIGHT %d OF %d" % [game.fight_i + 1, Data.RUN.size()], Pal.PENCIL)
+		var floor_at: int = game.places[game.at].floor + 1 if game.at >= 0 else 0
+		_text_mid(c.x, c.y + 8, "FLOOR %d OF %d" % [floor_at, Data.MAP.floors + 1], Pal.PENCIL)
 		_text_mid(c.x, c.y + 18, "TAP", Pal.PENCIL)
+	_draw_popups()
+
+
+func _draw_popups() -> void:
 	for p in game.popups:
 		var a: float = clampf(p[3] / 0.3, 0.0, 1.0)
 		var at: Vector2 = game.L.enemy.get_center() + Vector2(0, 11) if p[0] == "enemy" else game.L.you.get_center() + Vector2(0, 16)
@@ -316,6 +334,14 @@ func _portrait(pic: Rect2, kind: String) -> void:
 			draw_rect(Rect2(c + Vector2(-9, -6), Vector2(18, 2)), Color(0.08, 0.08, 0.1))
 			draw_rect(Rect2(c + Vector2(-1, -18), Vector2(2, 26)), Color(0.48, 0.5, 0.56))
 			draw_rect(Rect2(c + Vector2(-2, -22), Vector2(4, 4)), Pal.RED)
+		"skeleton":
+			draw_circle(c + Vector2(0, -4), 13.0, Color(0.85, 0.83, 0.76))
+			draw_rect(Rect2(c + Vector2(-6, 8), Vector2(12, 7)), Color(0.85, 0.83, 0.76))
+			draw_circle(c + Vector2(-5, -5), 3.0, Color(0.1, 0.08, 0.08))
+			draw_circle(c + Vector2(5, -5), 3.0, Color(0.1, 0.08, 0.08))
+			draw_rect(Rect2(c + Vector2(-1, 1), Vector2(2, 3)), Color(0.1, 0.08, 0.08))
+			for k in 4:
+				draw_rect(Rect2(c + Vector2(-5 + k * 3, 10), Vector2(1, 4)), Color(0.3, 0.28, 0.25))
 		"ogre":
 			draw_circle(c + Vector2(0, 6), 20.0, Color(0.42, 0.52, 0.3))
 			draw_rect(Rect2(c + Vector2(-9, -2), Vector2(4, 3)), Color(0.9, 0.8, 0.3))
@@ -344,6 +370,7 @@ func _draw_you() -> void:
 	draw_rect(Rect2(h + Vector2(1, 3), Vector2(3, 1)), Pal.RED)
 	draw_rect(Rect2(h + Vector2(2, 4), Vector2(1, 1)), Pal.RED)
 	_text(r.position + Vector2(13, 8), "%d/%d" % [game.hp, game.max_hp], Pal.INK)
+	_coin(r.position + Vector2(r.size.x - 22, 14), game.gold)
 	if game.block > 0:
 		_shield(r.position + Vector2(48, 6), game.block)
 	# the cup, with a notch for each roll left
@@ -397,9 +424,6 @@ func _draw_finds() -> void:
 		_text_mid(r.get_center().x, r.position.y + 5, name.to_upper(), Pal.INK)
 		draw_rect(Rect2(r.position.x + 4, r.position.y + 13, r.size.x - 8, 1), Pal.INK)
 		var y := r.position.y + 18
-		if f == "rest":
-			_text_mid(r.get_center().x, y, "HEAL %d" % Data.REST_HEAL, Pal.PENCIL)
-			continue
 		if f == "die":
 			_text_mid(r.get_center().x, y, "+1 D6", Pal.PENCIL)
 			continue
@@ -512,7 +536,7 @@ func _draw_menu() -> void:
 	_text_mid(m.x, m.y - 56, "SCORECARD", Pal.INK, 2)
 	draw_rect(Rect2(m.x - 62, m.y - 42, 124, 1), Pal.INK)
 	_text_mid(m.x, m.y - 34, "ROLL. KEEP. FILL A BOX.", Pal.PENCIL)
-	_text_mid(m.x, m.y - 24, "SIX FIGHTS. ONE OGRE.", Pal.PENCIL)
+	_text_mid(m.x, m.y - 24, "CLIMB TO THE OGRE.", Pal.PENCIL)
 	var mb := menu_buttons()
 	draw_rect(mb.start, Pal.PAPER_DARK)
 	draw_rect(mb.start, Pal.INK, false, 1.0)
@@ -521,3 +545,185 @@ func _draw_menu() -> void:
 	_text_mid(mb.rotation.get_center().x, mb.rotation.position.y + 4, "ROTATION: " + game.rotation.to_upper(), Pal.INK)
 	_text_mid(mb.update.get_center().x, mb.update.position.y + 4, game.update_label(), Pal.PENCIL)
 	_text(Vector2(r.position.x + 4, r.end.y - 9), "V" + game.Update.current(), Pal.PENCIL)
+
+
+## A gold coin and how much gold.
+func _coin(at: Vector2, n: int) -> void:
+	draw_circle(at + Vector2(2, 2), 3.0, Pal.GOLD.darkened(0.3))
+	draw_circle(at + Vector2(2, 1), 3.0, Pal.GOLD)
+	_text(at + Vector2(7, -1), str(n), Pal.INK)
+
+
+# ── The map ────────────────────────────────────────────────────────────────────
+# A sheet of the run: places in floors, dotted paths between them, the boss at
+# the top. Where you can go next is ringed in red; tap one to go there.
+
+func _map_sheet() -> Rect2:
+	var size := Vector2(game.L.size)
+	return Rect2(6, 6, size.x - 12, size.y - 12)
+
+
+func map_pos(i: int) -> Vector2:
+	var sheet := _map_sheet()
+	var p: Dictionary = game.places[i]
+	var floors: int = Data.MAP.floors
+	var lanes: int = Data.MAP.lanes
+	var top := sheet.position.y + 32.0
+	var bottom := sheet.end.y - 14.0
+	var y: float = bottom - (bottom - top) * p.floor / float(floors)
+	var x: float = sheet.position.x + 26.0 + (sheet.size.x - 52.0) * p.lane / float(lanes - 1)
+	if p.kind == "boss":
+		x = sheet.get_center().x
+	return Vector2(roundf(x), roundf(y))
+
+
+func gear_button() -> Rect2:
+	var sheet := _map_sheet()
+	return Rect2(sheet.position.x + 64, sheet.position.y + 2, 40, 11)  # in the heading
+
+
+func _tap_map(p: Vector2) -> void:
+	if gear_button().has_point(p):
+		game.picked = ""
+		game.mode = "equip"
+		return
+	for i in game.reachable():
+		if map_pos(i).distance_to(p) < 11.0:
+			game.travel(i)
+			return
+
+
+func _draw_map() -> void:
+	var sheet := _map_sheet()
+	_paper(sheet)
+	_text(sheet.position + Vector2(6, 6), "THE WAY UP", Pal.INK)
+	var hp_text := "%d/%d" % [game.hp, game.max_hp]
+	_text(Vector2(sheet.end.x - 6 - Pal.width(hp_text) - 30, sheet.position.y + 6), hp_text, Pal.RED)
+	_coin(Vector2(sheet.end.x - 26, sheet.position.y + 7), game.gold)
+	draw_rect(Rect2(sheet.position.x + 5, sheet.position.y + 14, sheet.size.x - 10, 1), Pal.INK)
+	# paths: dotted
+	for i in game.places.size():
+		for j in game.places[i].next:
+			var a := map_pos(i)
+			var b := map_pos(j)
+			var n := int(a.distance_to(b) / 4.0)
+			var walked: bool = game.places[i].get("seen", false) and game.places[j].get("seen", false)
+			for k in range(1, n):
+				var q := a.lerp(b, k / float(n)).round()
+				draw_rect(Rect2(q, Vector2.ONE), Pal.INK if walked else Pal.PAPER_DARK.darkened(0.15))
+	var can: Array = game.reachable()
+	var t := Time.get_ticks_msec() / 1000.0
+	for i in game.places.size():
+		var c := map_pos(i)
+		var kind: String = game.places[i].kind
+		var been: bool = game.places[i].get("seen", false)
+		draw_circle(c, 7.0 if kind != "boss" else 10.0, Pal.PAPER if not been else Pal.PAPER_DARK)
+		_place_icon(c, kind, Pal.PENCIL if been else Pal.INK)
+		if i == game.at:
+			draw_arc(c, 9.0 if kind != "boss" else 12.0, 0.0, TAU, 16, Pal.INK, 1.0)
+		elif i in can:
+			var r := 9.0 + sin(t * 5.0) * 1.0
+			draw_arc(c, r if kind != "boss" else r + 3.0, 0.0, TAU, 16, Pal.RED, 1.0)
+	draw_rect(gear_button(), Pal.PAPER_DARK)
+	draw_rect(gear_button(), Pal.INK, false, 1.0)
+	_text_mid(gear_button().get_center().x, gear_button().position.y + 3, "GEAR", Pal.INK)
+
+
+## A small picture of a place: crossed blades (a fight), a skull (an elite),
+## a coin (a shop), a fire (a rest), a crowned head (the boss).
+func _place_icon(c: Vector2, kind: String, col: Color) -> void:
+	match kind:
+		"fight":
+			for k in 7:
+				draw_rect(Rect2(c + Vector2(-3 + k, -3 + k), Vector2.ONE), col)
+				draw_rect(Rect2(c + Vector2(3 - k, -3 + k), Vector2.ONE), col)
+		"elite":
+			draw_circle(c + Vector2(0, -1), 4.0, Pal.RED.darkened(0.1))
+			draw_rect(Rect2(c + Vector2(-2, -2), Vector2(1, 2)), Pal.PAPER)
+			draw_rect(Rect2(c + Vector2(1, -2), Vector2(1, 2)), Pal.PAPER)
+			draw_rect(Rect2(c + Vector2(-2, 3), Vector2(5, 1)), Pal.RED.darkened(0.1))
+		"shop":
+			draw_circle(c, 4.0, Pal.GOLD)
+			draw_rect(Rect2(c + Vector2(-1, -2), Vector2(2, 4)), Pal.GOLD.darkened(0.4))
+		"rest":
+			draw_rect(Rect2(c + Vector2(-4, 3), Vector2(8, 1)), Color(0.45, 0.3, 0.18))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 3), c + Vector2(0, -4), c + Vector2(3, 3)]), Color(0.9, 0.5, 0.15))
+			draw_rect(Rect2(c + Vector2(-1, 0), Vector2(2, 3)), Color(1.0, 0.85, 0.4))
+		"boss":
+			draw_circle(c + Vector2(0, 1), 6.0, Color(0.42, 0.52, 0.3))
+			for k in 3:
+				draw_rect(Rect2(c + Vector2(-5 + k * 4, -8), Vector2(2, 3)), Pal.GOLD)
+			draw_rect(Rect2(c + Vector2(-5, -6), Vector2(11, 2)), Pal.GOLD)
+
+
+# ── The shop ───────────────────────────────────────────────────────────────────
+# A sheet: what's for sale and the price; tap one to see it, again to buy.
+
+var shop_pick := -1
+
+
+func shop_rects() -> Dictionary:
+	var sheet := _map_sheet()
+	var rows := []
+	for k in game.shop.size():
+		rows.append(Rect2(sheet.position.x + 6, sheet.position.y + 22 + k * 15, 120, 14))
+	var detail := Rect2(sheet.position.x + 134, sheet.position.y + 22, sheet.size.x - 140, 120)
+	if game.L.upright:
+		detail = Rect2(sheet.position.x + 6, sheet.position.y + 22 + game.shop.size() * 15 + 8, sheet.size.x - 12, 140)
+	return {"sheet": sheet, "rows": rows, "detail": detail, "leave": Rect2(sheet.get_center().x - 30, sheet.end.y - 20, 60, 14)}
+
+
+func _shop_name(what: String) -> String:
+	return {"die": "A DIE", "mend": "MEND %d" % Data.MEND}.get(what, Data.GEAR[what].name.to_upper() if Data.GEAR.has(what) else what)
+
+
+func _tap_shop(p: Vector2) -> void:
+	var r := shop_rects()
+	if r.leave.has_point(p):
+		shop_pick = -1
+		game.leave_shop()
+		return
+	for k in r.rows.size():
+		if r.rows[k].has_point(p):
+			if shop_pick == k:
+				game.buy(k)
+			shop_pick = k
+			return
+
+
+func _draw_shop() -> void:
+	var r := shop_rects()
+	_paper(r.sheet)
+	_text(r.sheet.position + Vector2(6, 6), "SHOP", Pal.INK)
+	_coin(Vector2(r.sheet.end.x - 26, r.sheet.position.y + 7), game.gold)
+	draw_rect(Rect2(r.sheet.position.x + 5, r.sheet.position.y + 14, r.sheet.size.x - 10, 1), Pal.INK)
+	for k in game.shop.size():
+		var s: Array = game.shop[k]
+		var rc: Rect2 = r.rows[k]
+		if k == shop_pick:
+			draw_rect(rc, Color(Pal.GOLD, 0.3))
+		var col := Pal.PENCIL if s[2] or game.gold < s[1] else Pal.INK
+		if Data.GEAR.has(s[0]):
+			draw_rect(Rect2(rc.position + Vector2(2, 5), Vector2(4, 4)), Data.GEAR[s[0]].color)
+		_text(rc.position + Vector2(9, 5), _shop_name(s[0]), col)
+		if s[2]:
+			_text_right(Vector2(rc.end.x - 2, rc.position.y + 5), "SOLD", Pal.PENCIL)
+		else:
+			_text_right(Vector2(rc.end.x - 10, rc.position.y + 5), str(s[1]), col)
+			draw_circle(rc.position + Vector2(rc.size.x - 5, 7), 2.5, Pal.GOLD)
+	if shop_pick >= 0 and shop_pick < game.shop.size():
+		var what: String = game.shop[shop_pick][0]
+		var y: float = r.detail.position.y
+		_text(Vector2(r.detail.position.x, y), _shop_name(what), Pal.INK)
+		y += 9
+		if Data.GEAR.has(what):
+			for line in item_lines(what):
+				_text(Vector2(r.detail.position.x, y), line[0], line[1])
+				y += 7
+		elif what == "die":
+			_text(Vector2(r.detail.position.x, y), "+1 D6 FOR THE RUN", Pal.PENCIL)
+		else:
+			_text(Vector2(r.detail.position.x, y), "HEAL %d" % Data.MEND, Pal.PENCIL)
+	draw_rect(r.leave, Pal.PAPER_DARK)
+	draw_rect(r.leave, Pal.INK, false, 1.0)
+	_text_mid(r.leave.get_center().x, r.leave.position.y + 5, "LEAVE", Pal.INK)

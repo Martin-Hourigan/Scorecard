@@ -78,6 +78,7 @@ func _rules() -> void:
 ## The real thing: physical dice thrown, settled, read and lined up.
 func _physics_roll() -> void:
 	g.new_run()
+	g._start_fight("rat")
 	await frames(5)
 	g.roll()
 	var t := 0
@@ -107,6 +108,7 @@ func _physics_roll() -> void:
 
 func _turns() -> void:
 	g.new_run()
+	g._start_fight("rat")
 	await frames(2)
 	g.fixed_d6 = [5, 5, 2, 1, 3]
 	g.fixed_d20 = 7
@@ -145,6 +147,7 @@ func _turns() -> void:
 
 func _keep() -> void:
 	g.new_run()
+	g._start_fight("rat")
 	await frames(2)
 	g.fixed_d6 = []
 	g.roll()
@@ -191,6 +194,7 @@ func _upright() -> void:
 	g.fixed_d6 = []
 	g.follow_screen = false
 	g.new_run()
+	g._start_fight("rat")
 	g.set_layout(true)
 	await frames(3)
 	check(Vector2(root.content_scale_size) == Vector2(216, 384), "upright: a 216x384 screen")
@@ -286,27 +290,86 @@ func _equip_screen() -> void:
 func _finds_and_end() -> void:
 	g.new_run()
 	await frames(2)
+	check(g.mode == "map" and g.at == -1, "a new run opens on the map")
+	# the map: every floor has places, every path leads up to the boss
+	var floors := {}
+	for p in g.places:
+		floors[p.floor] = true
+	var boss: int = g.places.size() - 1
+	check(floors.size() == Data.MAP.floors + 1 and g.places[boss].kind == "boss", "  %d floors and the boss at the top" % Data.MAP.floors)
+	var ok := true
+	for i in g.places.size():
+		var p: Dictionary = g.places[i]
+		if p.kind != "boss":
+			ok = ok and not p.next.is_empty() and p.next.all(func(j): return g.places[j].floor == p.floor + 1)
+	check(ok, "  every place leads on, one floor up")
+	check(g.places.filter(func(p): return p.floor == 0).all(func(p): return p.kind == "fight"), "  the first floor is all fights")
+	check(g.places.filter(func(p): return p.floor == Data.MAP.floors - 1).all(func(p): return p.kind == "rest"), "  the last before the boss, all rests")
+	check(g.places.any(func(p): return p.kind == "shop"), "  somewhere, a shop")
+	var far: int = g.places.find(g.places.filter(func(p): return p.floor == 3)[0])
+	g.travel(far)
+	check(g.mode == "map", "  a place out of reach: nothing happens")
+	var first: int = g.reachable()[0]
+	g.hud.tap(g.hud.map_pos(first))
+	check(g.mode == "fight" and g.at == first, "  a first-floor place tapped: its fight")
 	g.fixed_d6 = [6, 6, 6, 6, 6]
 	g.fixed_d20 = 20
 	g.enemy.hp = 1
+	var gold0: int = g.gold
 	g.roll()
 	g.tap_box("pair")
 	g.tap_box("pair")
-	check(g.mode == "reward" and g.finds.size() == 3, "an enemy down: three finds to pick from", str(g.finds))
+	check(g.mode == "reward" and g.finds.size() == 3 and g.gold > gold0, "an enemy down: gold, and three finds to pick from", "%s +%d" % [g.finds, g.gold - gold0])
 	var f: String = g.finds[0]
 	g.take(f)
-	check(g.mode == "equip" and (f == "rest" or f == "die" or g.bag.has(f)), "  one taken: into the bag, then the equip screen", f)
+	check(g.mode == "equip" and (f == "die" or g.bag.has(f)), "  one taken: into the bag, then the equip screen", f)
 	await _equip_screen()
 	g.done_equipping()
-	check(g.mode == "fight" and g.fight_i == 1, "  DONE: on to the next fight")
-	g.fight_i = Data.RUN.size() - 1
-	g._start_fight()
+	check(g.mode == "map" and g.reachable() == g.places[first].next, "  DONE: back to the map, the paths on from here", str(g.reachable()))
+	# a shop
+	g.gold = 100
+	g._open_shop()
+	var hp0: int = g.hp
+	g.hp = 10
+	var k: int = g.shop.size() - 1
+	var r: Dictionary = g.hud.shop_rects()
+	g.hud.tap(r.rows[k].get_center())
+	check(g.hp == 10, "the shop: a tap shows what it is")
+	g.hud.tap(r.rows[k].get_center())
+	check(g.hp == 10 + Data.MEND and g.gold == 100 - Data.PRICES.mend, "  again: bought (a mend)", "%d %d" % [g.hp, g.gold])
+	g.hud.tap(r.rows[0].get_center())
+	g.hud.tap(r.rows[0].get_center())
+	check(g.bag.has(g.shop[0][0]) and g.shop[0][2], "  equipment bought: into the bag, sold out")
+	g.gold = 0
+	g.hud.tap(r.rows[1].get_center())
+	g.hud.tap(r.rows[1].get_center())
+	check(not g.shop[1][2], "  not enough gold: not bought")
+	g.hud.tap(r.leave.get_center())
+	check(g.mode == "equip", "  LEAVE: the equip screen, to put it on")
+	g.done_equipping()
+	g.hp = hp0
+	# a rest stop
+	g.hp = 10
+	var rest: int = g.places.find(g.places.filter(func(p): return p.kind == "rest")[0])
+	g.mode = "map"
+	g.at = rest
+	g.places[rest].next = g.places[rest].next
+	g.at = -1
+	g.places[rest].floor = 0  # (reachable from the start, for the test)
+	g.travel(rest)
+	check(g.hp == 10 + int(ceil(g.max_hp * Data.REST)) and g.mode == "equip", "a rest stop: health back, and a chance to change gear", str(g.hp))
+	# the boss
+	g.done_equipping()
+	g.at = g.places.find(g.places.filter(func(p): return p.floor == Data.MAP.floors - 1)[0])
+	g.travel(g.places.size() - 1)
+	check(g.mode == "fight" and g.enemy.kind == Data.BOSS, "the top: the boss")
 	g.enemy.hp = 1
 	g.roll()
-	g.tap_box("smite")
-	g.tap_box("smite")
+	g.tap_box("pair")
+	g.tap_box("pair")
 	check(g.mode == "over" and g.won, "the boss down: the run is won")
 	g.new_run()
+	g.travel(g.reachable()[0])
 	g.hp = 1
 	g.fixed_d6 = [1, 2, 4, 5, 6]
 	g.roll()

@@ -6,6 +6,9 @@ extends Node
 ## with the dice that make it; used, it's crossed out - one that doesn't fit
 ## can still be used, for nothing. When every box is crossed out, the card is
 ## fresh again. Then the enemy does what it showed it would.
+## The run is a map (Slay the Spire style): pick a path up through fights,
+## elites, shops and rest stops to the boss. Fights pay gold; shops sell
+## equipment, a die and a mend; rest stops heal and let you change gear.
 ## What you hold (left hand, right hand, an accessory) changes rows: a sword
 ## makes the pair a Slash. Some change a die too, some add rows (the talisman
 ## brings the d20 and its own rows). After each fight you take one of three
@@ -21,6 +24,7 @@ const HudScript = preload("res://scripts/hud.gd")
 const Update = preload("res://scripts/update.gd")
 const Pal = preload("res://scripts/pal.gd")
 const Layout = preload("res://scripts/layout.gd")
+const RunMap = preload("res://scripts/run_map.gd")
 
 const ROTATIONS := ["auto", "portrait", "landscape"]
 const SETTINGS := "user://settings.cfg"
@@ -32,7 +36,7 @@ var hud
 var L := {}  # the layout in use
 var rotation := "auto"  # the ROTATION setting
 var follow_screen := true  # lay out to the screen's shape (tests turn it off)
-var mode := "menu"  # menu, fight, reward, over
+var mode := "menu"  # menu, map, fight, reward, equip, shop, over
 var won := false
 var busy := false  # the enemy's turn is playing out
 
@@ -43,8 +47,11 @@ var extra_d6 := 0  # d6s found on the way
 var picked := ""  # equip screen: the bag item picked up
 var hp := 0
 var max_hp := 0
-var fight_i := 0
 var finds: Array = []  # the three on offer after a fight
+var gold := 0
+var places: Array = []  # the map (see run_map.gd)
+var at := -1  # the place you're at (-1: not on the map yet)
+var shop: Array = []  # [what, price, sold]
 
 # the fight
 var enemy := {}  # kind, def, hp, block, grow, move
@@ -107,14 +114,17 @@ func _dev_args() -> void:
 				DisplayServer.window_set_size(Vector2i(648, 1152))
 			"--run":
 				new_run()
-			"--fight":
+			"--enemy":
 				new_run()
-				fight_i = int(v)
-				_start_fight()
+				_start_fight(v)
 			"--gear":  # left,right,accessory
 				var p := v.split(",")
 				gear = {"left": p[0], "right": p[1], "accessory": p[2] if p.size() > 2 else ""}
-				_start_fight()
+				_start_fight(enemy.get("kind", "rat"))
+			"--shop":
+				new_run()
+				gold = 90
+				_open_shop()
 			"--equip":
 				new_run()
 				bag = ["dagger", "greatsword", "bow", "coin"]
@@ -130,9 +140,13 @@ func new_run() -> void:
 	picked = ""
 	max_hp = Data.PLAYER.hp
 	hp = max_hp
-	fight_i = 0
+	gold = 0
 	won = false
-	_start_fight()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	places = RunMap.make(rng)
+	at = -1
+	mode = "map"
 
 
 func count_of(key: String) -> int:
@@ -143,9 +157,91 @@ func count_of(key: String) -> int:
 	return n
 
 
-func _start_fight() -> void:
+# ── The map ────────────────────────────────────────────────────────────────────
+
+## The places you can go next: the first floor to start, then where the
+## paths from here lead.
+func reachable() -> Array:
+	if at < 0:
+		var out := []
+		for i in places.size():
+			if places[i].floor == 0:
+				out.append(i)
+		return out
+	return places[at].next
+
+
+func place_kind() -> String:
+	return places[at].kind if at >= 0 else ""
+
+
+## Go to a place: a fight (or elite, or the boss), a shop, or a rest stop.
+func travel(i: int) -> void:
+	if mode != "map" or not i in reachable():
+		return
+	at = i
+	var p: Dictionary = places[i]
+	p.seen = true
+	match p.kind:
+		"fight":
+			var pool: Array = Data.FIGHTS[0 if p.floor < 3 else 1]
+			_start_fight(pool.pick_random())
+		"elite":
+			_start_fight(Data.ELITES.pick_random())
+		"boss":
+			_start_fight(Data.BOSS)
+		"shop":
+			_open_shop()
+		"rest":
+			var before := hp
+			hp = mini(max_hp, hp + int(ceil(max_hp * Data.REST)))
+			_pop("you", "+%d" % (hp - before), Color(0.5, 0.8, 0.45))
+			picked = ""
+			mode = "equip"
+
+
+# ── The shop ───────────────────────────────────────────────────────────────────
+
+func _open_shop() -> void:
+	var owned: Array = bag + gear.values()
+	var items: Array = Data.GEAR.keys().filter(func(g): return not owned.has(g))
+	items.shuffle()
+	shop.clear()
+	for g in items.slice(0, 3):
+		shop.append([g, Data.PRICES.item, false])
+	shop.append(["die", Data.PRICES.die, false])
+	shop.append(["mend", Data.PRICES.mend, false])
+	mode = "shop"
+
+
+func buy(k: int) -> bool:
+	if mode != "shop" or k < 0 or k >= shop.size():
+		return false
+	var s: Array = shop[k]
+	if s[2] or gold < s[1] or (s[0] == "mend" and hp >= max_hp):
+		return false
+	gold -= s[1]
+	match s[0]:
+		"die":
+			extra_d6 += 1
+		"mend":
+			hp = mini(max_hp, hp + Data.MEND)
+		_:
+			bag.append(s[0])
+	s[2] = s[0] != "mend"  # mends can be bought again
+	return true
+
+
+func leave_shop() -> void:
+	if mode == "shop":
+		picked = ""
+		mode = "equip"  # put on what you bought
+
+
+# ── A fight ────────────────────────────────────────────────────────────────────
+
+func _start_fight(kind: String) -> void:
 	mode = "fight"
-	var kind: String = Data.RUN[fight_i]
 	var def: Dictionary = Data.ENEMIES[kind]
 	enemy = {"kind": kind, "def": def, "hp": int(def.hp), "block": 0, "grow": 0, "move": 0}
 	card.clear()
@@ -323,39 +419,40 @@ func _enemy_turn() -> void:
 
 
 func _enemy_down() -> void:
-	if fight_i >= Data.RUN.size() - 1:
+	if place_kind() == "boss" or at < 0:
 		mode = "over"
 		won = true
 		return
+	var elite := place_kind() == "elite"
+	var got: int = Data.GOLD.elite if elite else Data.GOLD.fight
+	got += randi_range(0, Data.GOLD.spread)
+	gold += got
+	_pop("you", "+%d GOLD" % got, Pal.GOLD)
 	mode = "reward"
 	var owned: Array = bag + gear.values()
-	var pool: Array = Data.FINDS.filter(func(f): return f == "die" or f == "rest" or not owned.has(f))
+	var pool: Array = Data.FINDS.filter(func(f): return (f == "die" and not elite) or (f != "die" and not owned.has(f)))
 	pool.shuffle()
 	finds = pool.slice(0, 3)
 
 
-## A find taken: equipment into the bag, a die for the run, or a rest; then
-## the equip screen.
+## A find taken: equipment into the bag or a die for the run; then the equip
+## screen.
 func take(find: String) -> void:
 	if mode != "reward" or not find in finds:
 		return
-	match find:
-		"rest":
-			hp = mini(max_hp, hp + Data.REST_HEAL)
-		"die":
-			extra_d6 += 1
-		_:
-			bag.append(find)
+	if find == "die":
+		extra_d6 += 1
+	else:
+		bag.append(find)
 	picked = ""
 	mode = "equip"
 
 
-## The equip screen done: on to the next fight.
+## The equip screen done: back to the map.
 func done_equipping() -> void:
 	if mode != "equip":
 		return
-	fight_i += 1
-	_start_fight()
+	mode = "map"
 
 
 ## Put a bag item in a slot. A hand item in either hand, a two-handed one

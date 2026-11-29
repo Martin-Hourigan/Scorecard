@@ -72,9 +72,32 @@ const GEAR := {
 const SLOTS := ["left", "right", "accessory"]
 const START_GEAR := {"left": "shield", "right": "sword", "accessory": "talisman"}
 ## What can turn up after a fight: equipment (into your bag, if you haven't
-## got it), another die (a d6 for the rest of the run), or a rest.
-const FINDS := ["dagger", "mace", "greatsword", "bow", "coin", "herbs", "die", "rest"]
-const REST_HEAL := 15  # the "rest" find
+## got it) or another die (a d6 for the rest of the run). After an elite,
+## equipment only.
+const FINDS := ["dagger", "mace", "greatsword", "bow", "coin", "herbs", "die"]
+
+## The map: FLOORS rows of places, then the boss. PATHS paths climb from the
+## bottom, each a lane over (or not) each floor; where they meet they join.
+const MAP := {"floors": 7, "lanes": 4, "paths": 4}
+## What a place can be, by weight, from floor `from` up. The first floor is
+## all fights; the last before the boss all rests.
+const PLACES := {
+	"fight": {"weight": 50, "from": 0},
+	"elite": {"weight": 14, "from": 2},
+	"shop": {"weight": 16, "from": 1},
+	"rest": {"weight": 16, "from": 2},
+}
+## Who you meet: fights by floor (the first list for floors 0-2, then 3-6).
+const FIGHTS := [["rat", "wolf", "bandit"], ["bandit", "wolf", "skeleton"]]
+const ELITES := ["knight"]
+const BOSS := "ogre"
+
+## Gold for a fight won (a fight / an elite, plus up to `spread` more).
+const GOLD := {"fight": 12, "elite": 28, "spread": 6}
+## The shop: three pieces of equipment you haven't got, a die and a mend.
+const PRICES := {"item": 40, "die": 30, "mend": 15}
+const MEND := 12  # health the shop's mend gives
+const REST := 0.35  # a rest stop heals this much of your health
 
 const PLAYER := {"hp": 40, "d6": 5, "rolls": 3}
 
@@ -85,7 +108,6 @@ const ENEMIES := {
 	"bandit": {"name": "Bandit", "hp": 30, "moves": [["attack", 7], ["block", 6], ["attack", 10]]},
 	"wolf": {"name": "Wolf", "hp": 26, "moves": [["attack", 6], ["attack", 6], ["grow", 2]]},
 	"knight": {"name": "Knight", "hp": 48, "moves": [["block", 10], ["attack", 13], ["attack", 8]]},
-	"ogre": {"name": "Ogre", "hp": 85, "moves": [["attack", 10], ["grow", 3], ["attack", 16], ["block", 12]]},
+	"skeleton": {"name": "Skeleton", "hp": 34, "moves": [["attack", 9], ["block", 8], ["attack", 9]]},
+	"ogre": {"name": "Ogre", "hp": 95, "moves": [["attack", 10], ["grow", 3], ["attack", 16], ["block", 12]]},
 }
-## The run: one after another, the last is the boss.
-const RUN := ["rat", "bandit", "wolf", "knight", "bandit", "ogre"]
