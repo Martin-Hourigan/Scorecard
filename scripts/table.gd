@@ -1,0 +1,251 @@
+extends Node3D
+## The table, seen from straight above (an orthographic camera, so a pixel of
+## the 384x216 screen is always the same patch of table): dark wood, a felt
+## tray the dice are thrown into, and below it a narrow shelf where kept dice
+## wait. The dice are real physics; once they settle each is read and lined up
+## facing the camera.
+
+const PPU := 18.0  # screen pixels per world unit
+const TRAY := Rect2(130, 6, 164, 172)  # where the dice roll (screen px)
+const SHELF := Rect2(130, 182, 164, 28)  # where kept dice wait
+const SETTLE_TIME := 0.08
+const ROLL_TIMEOUT := 6.0
+const DAMP := [1.2, 3.0]  # linear, angular: tumbling freely
+const DAMP_LATE := [4.0, 8.0]  # after LATE s: brought to rest quicker
+const LATE := 0.7
+const CALL_IT := 1.2  # s: anything still creeping by now is read where it lies
+
+signal settled
+
+var camera: Camera3D
+var dice: Array = []  # Die nodes, d6s first then the d20
+var kept := {}  # die -> true while kept on the shelf
+var state := "idle"  # idle, rolling, lining
+var _still := 0.0
+var _roll_t := 0.0
+var _seq := 0
+
+
+## Screen pixel -> point on the table top (y 0).
+static func world(p: Vector2) -> Vector3:
+	return Vector3((p.x - 192.0) / PPU, 0.0, (p.y - 108.0) / PPU)
+
+
+static func screen(w: Vector3) -> Vector2:
+	return Vector2(192.0 + w.x * PPU, 108.0 + w.z * PPU)
+
+
+func build() -> void:
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 216.0 / PPU
+	camera.position = Vector3(0, 40, 0)
+	camera.rotation_degrees = Vector3(-90, 0, 0)  # looking down; screen up is -z
+	camera.far = 100.0
+	add_child(camera)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-70, -135, 0)  # from the top left: shadows fall down and right
+	sun.light_energy = 1.1
+	sun.shadow_enabled = true
+	add_child(sun)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.05, 0.04, 0.035)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.75, 0.7, 0.65)
+	env.ambient_light_energy = 0.55
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var table_mat := PixelTex.material(PixelTex.wood(Color(0.3, 0.19, 0.12), 3), "world")
+	var felt_mat := PixelTex.material(PixelTex.felt(), "world")
+	var shelf_mat := PixelTex.material(PixelTex.felt(), "world")
+	shelf_mat.albedo_color = Color(0.75, 0.75, 0.75)
+	var rim_mat := PixelTex.material(PixelTex.wood_grain(Color(0.45, 0.3, 0.18), 5), "world")
+	_box(Vector3(0, -0.6, 0), Vector3(60, 1.0, 40), table_mat, true)
+	_area(TRAY, felt_mat, true)
+	_area(SHELF, shelf_mat, false)
+
+
+## A sunken felt area with a wooden rim; the tray also gets walls up to a lid
+## so no die leaves it.
+func _area(r: Rect2, mat: Material, walls: bool) -> void:
+	var a := world(r.position)
+	var b := world(r.end)
+	var c := (a + b) * 0.5
+	var size := b - a
+	var t := 0.35
+	var rim_mat := PixelTex.material(PixelTex.wood_grain(Color(0.45, 0.3, 0.18), 5), "world")
+	_box(Vector3(c.x, -0.08, c.z), Vector3(size.x, 0.16, size.z), mat, true)
+	for s in [-1, 1]:
+		_box(Vector3(c.x + s * (size.x * 0.5 + t * 0.5), 0.3, c.z), Vector3(t, 0.6, size.z + t * 2), rim_mat, true)
+		_box(Vector3(c.x, 0.3, c.z + s * (size.z * 0.5 + t * 0.5)), Vector3(size.x, 0.6, t), rim_mat, true)
+	if walls:
+		for s in [-1, 1]:
+			_box(Vector3(c.x + s * (size.x * 0.5 + t * 0.5), 5, c.z), Vector3(t, 10, size.z + t * 2), null, false)
+			_box(Vector3(c.x, 5, c.z + s * (size.z * 0.5 + t * 0.5)), Vector3(size.x, 10, t), null, false)
+		_box(Vector3(c.x, 10, c.z), Vector3(size.x, 0.4, size.z), null, false)
+
+
+func _box(pos: Vector3, size: Vector3, mat: Material, visible_mesh: bool) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	var phys := PhysicsMaterial.new()
+	phys.friction = 0.6
+	phys.bounce = 0.3
+	body.physics_material_override = phys
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
+	if visible_mesh:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size
+		mi.mesh = bm
+		mi.material_override = mat
+		body.add_child(mi)
+	add_child(body)
+
+
+## The dice for this fight: n d6 and m d20, lined up unrolled.
+func set_dice(n6: int, n20: int) -> void:
+	_seq += 1
+	for d in dice:
+		d.queue_free()
+	dice.clear()
+	kept.clear()
+	state = "idle"
+	for i in n6 + n20:
+		var d := Die.new()
+		d.setup(6 if i < n6 else 20)
+		add_child(d)
+		d.hold()
+		dice.append(d)
+		d.global_transform = Transform3D(Basis.from_euler(Vector3(randf() * TAU, randf() * TAU, 0)), _slot(i, false))
+	line_up(0.0)
+
+
+## Where die i sits: in a row across the tray, or on the shelf below it.
+func _slot(i: int, on_shelf: bool) -> Vector3:
+	var gap := minf(24.0, (TRAY.size.x - 10.0) / maxf(1.0, dice.size()))
+	var x := TRAY.get_center().x + (i - (dice.size() - 1) * 0.5) * gap
+	var y := SHELF.get_center().y if on_shelf else TRAY.get_center().y + 10.0
+	var w := world(Vector2(x, y))
+	w.y = dice[i].rest_height() if i < dice.size() else 1.0
+	return w
+
+
+func d6_values() -> Array:
+	var out := []
+	for d in dice:
+		if d.sides == 6:
+			out.append(d.read_value())
+	return out
+
+
+func d20_value() -> int:
+	for d in dice:
+		if d.sides == 20:
+			return d.read_value()
+	return 0
+
+
+func die_at(p: Vector2):
+	for d in dice:
+		if screen(d.global_position).distance_to(p) < 14.0:
+			return d
+	return null
+
+
+func toggle_keep(d) -> void:
+	if state != "idle":
+		return
+	if kept.has(d):
+		kept.erase(d)
+	else:
+		kept[d] = true
+	line_up(0.15)
+
+
+func release_all() -> void:
+	kept.clear()
+	line_up(0.2)
+
+
+## Throw every die not kept: gathered above the near edge, then flung in.
+func roll() -> bool:
+	if state != "idle" or kept.size() == dice.size():
+		return false
+	_seq += 1
+	var my := _seq
+	state = "rolling"
+	_still = 0.0
+	_roll_t = 0.0
+	var free: Array = dice.filter(func(d): return not kept.has(d))
+	var tw := create_tween().set_parallel(true)
+	for i in free.size():
+		var d = free[i]
+		d.hold()
+		var to := Transform3D(Basis.from_euler(Vector3(randf() * TAU, randf() * TAU, randf() * TAU)),
+			world(Vector2(TRAY.get_center().x + (i - (free.size() - 1) * 0.5) * 18.0, TRAY.end.y - 22.0)) + Vector3(0, 2.4, 0))
+		tw.tween_property(d, "global_transform", to, 0.1)
+	await tw.finished
+	if my != _seq:
+		return false
+	for d in free:
+		d.linear_damp = DAMP[0]
+		d.angular_damp = DAMP[1]
+		d.let_go(Vector3(randf_range(-3, 3), randf_range(1, 3), randf_range(-11, -7)),
+			Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(14, 24))
+	return true
+
+
+func _physics_process(delta: float) -> void:
+	if state != "rolling":
+		return
+	var free: Array = dice.filter(func(d): return not kept.has(d))
+	if free.is_empty() or free[0].freeze:
+		return
+	_roll_t += delta
+	if _roll_t > LATE:
+		for d in free:
+			d.linear_damp = DAMP_LATE[0]
+			d.angular_damp = DAMP_LATE[1]
+	if _roll_t > ROLL_TIMEOUT:  # something's stuck rocking: throw them again
+		state = "idle"
+		roll()
+		return
+	if _roll_t < CALL_IT:
+		for d in free:
+			if not d.is_still():
+				_still = 0.0
+				return
+		_still += delta
+		if _still < SETTLE_TIME:
+			return
+	# a die propped on another or the rim counts the face most nearly up
+	for d in free:
+		d.set_meta("value", d.read_value())
+		d.hold()
+	state = "lining"
+	await line_up(0.18)
+	state = "idle"
+	settled.emit()
+
+
+## Every die to its place (row or shelf), its result facing the camera.
+func line_up(dur: float) -> void:
+	var tw: Tween = null
+	for i in dice.size():
+		var d = dice[i]
+		var to := Transform3D(d.show_basis(camera.global_basis), _slot(i, kept.has(d)))
+		if dur <= 0.0:
+			d.global_transform = to
+			continue
+		if tw == null:
+			tw = create_tween().set_parallel(true)
+		tw.tween_property(d, "global_transform", to, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if tw != null:
+		await tw.finished

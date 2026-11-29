@@ -1,0 +1,413 @@
+extends Node
+## A run: fight after fight across the table. Your turn: roll the dice (up to
+## three times, keeping any you like on the shelf), then use one box on your
+## scorecard. A box needs a pattern on the dice (a pair, a full house, a 20 on
+## the d20...) and does its thing with them; used, it's crossed out - one
+## that doesn't fit can still be used, for nothing. When every box is crossed
+## out, the card is fresh again. Then the enemy does what it showed it would.
+## Your equipment writes the card; after each fight you take one of three
+## finds. The last fight is the boss.
+
+const Data = preload("res://scripts/data.gd")
+const Rules = preload("res://scripts/rules.gd")
+const TableScript = preload("res://scripts/table.gd")
+const HudScript = preload("res://scripts/hud.gd")
+const Update = preload("res://scripts/update.gd")
+const Pal = preload("res://scripts/pal.gd")
+
+const ENEMY_BEAT := 0.6  # pause before the enemy acts
+
+var table
+var hud
+var mode := "menu"  # menu, fight, reward, over
+var won := false
+var busy := false  # the enemy's turn is playing out
+
+# the run
+var gear: Array = []
+var hp := 0
+var max_hp := 0
+var fight_i := 0
+var finds: Array = []  # the three on offer after a fight
+
+# the fight
+var enemy := {}  # kind, def, hp, block, grow, move
+var block := 0
+var card: Array = []  # {id, def, used, wrote}
+var rolls_left := 0
+var rolled := false
+var selected := ""
+var popups: Array = []  # [screen pos, text, colour, time left]
+var shake := {"enemy": 0.0, "you": 0.0}
+
+# scripted (tests): dice values set directly
+var fixed_d6: Array = []
+var fixed_d20 := 0
+
+# updates
+var update_state := ""
+var update_tag := ""
+var update_url := ""
+var update_page := ""
+var update_asked := false
+var update_note := 0.0
+var http: HTTPRequest
+var download: HTTPRequest
+
+
+func _ready() -> void:
+	table = TableScript.new()
+	add_child(table)
+	table.build()
+	table.settled.connect(_on_settled)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	hud = HudScript.new()
+	hud.game = self
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(hud)
+	if FileAccess.file_exists(Update.APK):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Update.APK))
+	if OS.has_feature("mobile"):
+		_check_update()
+	table.set_dice(Data.PLAYER.d6, 1)
+	_dev_args.call_deferred()
+
+
+## For screenshots: --run (straight into the first fight), --fight <n>,
+## --gear a,b,c.
+func _dev_args() -> void:
+	var args := OS.get_cmdline_args()
+	for i in args.size():
+		var v: String = args[i + 1] if i + 1 < args.size() else ""
+		match args[i]:
+			"--run":
+				new_run()
+			"--fight":
+				new_run()
+				fight_i = int(v)
+				_start_fight()
+			"--gear":
+				gear = Array(v.split(","))
+				_start_fight()
+
+
+# ── The run ────────────────────────────────────────────────────────────────────
+
+func new_run() -> void:
+	gear = Data.START_GEAR.duplicate()
+	max_hp = Data.PLAYER.hp
+	hp = max_hp
+	fight_i = 0
+	won = false
+	_start_fight()
+
+
+func count_of(key: String) -> int:
+	var n := 0
+	for g in gear:
+		n += int(Data.GEAR[g].get(key, 0))
+	return n
+
+
+func _start_fight() -> void:
+	mode = "fight"
+	var kind: String = Data.RUN[fight_i]
+	var def: Dictionary = Data.ENEMIES[kind]
+	enemy = {"kind": kind, "def": def, "hp": int(def.hp), "block": 0, "grow": 0, "move": 0}
+	card.clear()
+	for g in gear:
+		for id in Data.GEAR[g].boxes:
+			card.append({"id": id, "def": Data.BOXES[id], "used": false, "wrote": 0})
+	block = 0
+	table.set_dice(Data.PLAYER.d6 + count_of("d6"), count_of("d20"))
+	_new_turn()
+
+
+func _new_turn() -> void:
+	rolls_left = Data.PLAYER.rolls + count_of("rolls")
+	rolled = false
+	selected = ""
+	block = 0
+	table.release_all()
+
+
+func intent() -> Array:
+	var moves: Array = enemy.def.moves
+	return moves[enemy.move % moves.size()]
+
+
+# ── Your turn ──────────────────────────────────────────────────────────────────
+
+func can_roll() -> bool:
+	return mode == "fight" and not busy and rolls_left > 0 and table.state == "idle" and table.kept.size() < table.dice.size()
+
+
+func roll() -> void:
+	if not can_roll():
+		return
+	rolls_left -= 1
+	selected = ""
+	if not fixed_d6.is_empty():  # tests: no physics
+		_set_fixed()
+		_on_settled()
+		return
+	table.roll()
+
+
+func _set_fixed() -> void:
+	var k := 0
+	for d in table.dice:
+		if d.sides == 6:
+			if not table.kept.has(d):
+				d.set_meta("fixed", fixed_d6[k % fixed_d6.size()])
+			k += 1
+		elif not table.kept.has(d):
+			d.set_meta("fixed", fixed_d20)
+
+
+func _on_settled() -> void:
+	rolled = true
+
+
+func d6() -> Array:
+	if not fixed_d6.is_empty():
+		var out := []
+		for d in table.dice:
+			if d.sides == 6:
+				out.append(int(d.get_meta("fixed", 1)))
+		return out
+	return table.d6_values()
+
+
+func d20() -> int:
+	if not fixed_d6.is_empty():
+		for d in table.dice:
+			if d.sides == 20:
+				return int(d.get_meta("fixed", 1))
+		return 0
+	return table.d20_value()
+
+
+## What a box would do now (-1: its pattern isn't on the dice).
+func preview(entry: Dictionary) -> int:
+	return Rules.amount(entry.def, d6(), d20())
+
+
+func toggle_keep(d) -> void:
+	if mode == "fight" and rolled and rolls_left > 0 and not busy:
+		table.toggle_keep(d)
+
+
+## A box tapped: the first tap picks it, the same one again uses it.
+func tap_box(id: String) -> void:
+	if mode != "fight" or busy or not rolled or table.state != "idle":
+		return
+	var entry := _entry(id)
+	if entry.is_empty() or entry.used:
+		return
+	if selected != id:
+		selected = id
+		return
+	use_box(id)
+
+
+func _entry(id: String) -> Dictionary:
+	for e in card:
+		if e.id == id:
+			return e
+	return {}
+
+
+func use_box(id: String) -> void:
+	var e := _entry(id)
+	var n := preview(e)
+	e.used = true
+	e.wrote = maxi(n, 0)
+	selected = ""
+	if n > 0:
+		match e.def.effect:
+			"damage":
+				hit_enemy(n)
+			"block":
+				block += n
+				_pop(Vector2(330, 150), "+%d" % n, Color(0.55, 0.7, 0.85))
+			"heal":
+				var before := hp
+				hp = mini(max_hp, hp + n)
+				_pop(Vector2(330, 150), "+%d" % (hp - before), Color(0.5, 0.8, 0.45))
+	if card.all(func(x): return x.used):  # a full card: fresh again
+		for x in card:
+			x.used = false
+			x.wrote = 0
+	if enemy.hp <= 0:
+		_enemy_down()
+		return
+	_enemy_turn()
+
+
+func hit_enemy(n: int) -> void:
+	var soak := mini(enemy.block, n)
+	enemy.block -= soak
+	enemy.hp -= n - soak
+	shake.enemy = 0.25
+	_pop(Vector2(339, 60), "-%d" % (n - soak), Pal.RED if n > soak else Color(0.55, 0.7, 0.85))
+
+
+# ── The enemy's turn ───────────────────────────────────────────────────────────
+
+func _enemy_turn() -> void:
+	busy = true
+	if fixed_d6.is_empty():
+		await get_tree().create_timer(ENEMY_BEAT).timeout
+	enemy.block = 0
+	var m := intent()
+	match m[0]:
+		"attack":
+			var n: int = m[1] + enemy.grow
+			var soak := mini(block, n)
+			block -= soak
+			hp -= n - soak
+			if n - soak > 0:
+				shake.you = 0.25
+			_pop(Vector2(339, 150), "-%d" % (n - soak), Pal.RED)
+		"block":
+			enemy.block = m[1]
+		"grow":
+			enemy.grow += m[1]
+	enemy.move += 1
+	busy = false
+	if hp <= 0:
+		hp = 0
+		mode = "over"
+		won = false
+		return
+	_new_turn()
+
+
+func _enemy_down() -> void:
+	if fight_i >= Data.RUN.size() - 1:
+		mode = "over"
+		won = true
+		return
+	mode = "reward"
+	var pool: Array = Data.FINDS.filter(func(f): return f == "die" or f == "rest" or not gear.has(f))
+	pool.shuffle()
+	finds = pool.slice(0, 3)
+
+
+func take(find: String) -> void:
+	if mode != "reward" or not find in finds:
+		return
+	if find == "rest":
+		hp = mini(max_hp, hp + Data.REST_HEAL)
+	else:
+		gear.append(find)
+	fight_i += 1
+	_start_fight()
+
+
+func _pop(at: Vector2, text: String, col: Color) -> void:
+	popups.append([at, text, col, 0.8])
+
+
+func _process(delta: float) -> void:
+	update_note -= delta
+	for k in shake:
+		shake[k] = maxf(0.0, shake[k] - delta)
+	for p in popups:
+		p[3] -= delta
+	popups = popups.filter(func(p): return p[3] > 0.0)
+	hud.queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:  # a phone's back: to the menu; on it, quit
+		if mode == "menu":
+			get_tree().quit()
+		else:
+			mode = "menu"
+
+
+# ── Updates (phones) ───────────────────────────────────────────────────────────
+
+func _check_update() -> void:
+	if http == null:
+		http = HTTPRequest.new()
+		add_child(http)
+		http.request_completed.connect(_on_release)
+	update_state = "checking"
+	if http.request(Update.API, ["User-Agent: Scorecard", "Accept: application/vnd.github+json"]) != OK:
+		update_state = "failed"
+
+
+func _on_release(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var rel := {}
+	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+		rel = Update.read_release(body.get_string_from_utf8())
+	if rel.is_empty():
+		update_state = "failed"
+		return
+	update_tag = rel.tag
+	update_url = rel.url
+	update_page = rel.page
+	update_state = "new" if Update.newer(update_tag, Update.current()) else "latest"
+	if update_state == "latest" and update_asked:
+		update_note = 2.0
+	update_asked = false
+
+
+func _download_update() -> void:
+	if download == null:
+		download = HTTPRequest.new()
+		download.use_threads = true
+		download.download_file = Update.APK
+		add_child(download)
+		download.request_completed.connect(_on_downloaded)
+	update_state = "downloading"
+	if download.request(update_url, ["User-Agent: Scorecard"]) != OK:
+		update_state = "download_failed"
+
+
+func _on_downloaded(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or not FileAccess.file_exists(Update.APK):
+		update_state = "download_failed"
+		return
+	update_state = "ready"
+	Update.install()
+
+
+func update_label() -> String:
+	match update_state:
+		"checking":
+			return "CHECKING..."
+		"latest":
+			return "NO NEW VERSION" if update_note > 0.0 else "CHECK FOR UPDATES"
+		"new":
+			return "UPDATE TO " + update_tag
+		"downloading":
+			var size := download.get_body_size()
+			if size > 0:
+				return "DOWNLOADING %d" % (100 * download.get_downloaded_bytes() / size)
+			return "DOWNLOADING..."
+		"ready":
+			return "INSTALL " + update_tag
+		"download_failed":
+			return "FAILED. RETRY"
+	return "CHECK FOR UPDATES"
+
+
+func update_tap() -> void:
+	match update_state:
+		"new", "download_failed":
+			if OS.get_name() == "Android":
+				_download_update()
+			else:
+				OS.shell_open(update_page)
+		"ready":
+			Update.install()
+		"checking", "downloading":
+			pass
+		_:
+			update_asked = true
+			_check_update()
