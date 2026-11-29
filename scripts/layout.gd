@@ -17,6 +17,7 @@ static func get_layout(upright: bool) -> Dictionary:
 			"enemy": Rect2(6, 6, 78, 98), "token": Vector2(104, 30),
 			"you": Rect2(124, 6, 86, 22), "cup": Rect2(146, 40, 42, 48),
 			"tray": Rect2(6, 112, 204, 184), "shelf": Rect2(6, 300, 204, 28),
+			"charms": Vector2(94, 98), "charms_step": Vector2(10, 0), "charms_wrap": 12,
 		}
 	return {
 		"upright": false, "size": Vector2i(384, 216),
@@ -24,4 +25,5 @@ static func get_layout(upright: bool) -> Dictionary:
 		"enemy": Rect2(300, 6, 78, 98), "token": Vector2(339, 117),
 		"you": Rect2(300, 132, 78, 22), "cup": Rect2(318, 160, 42, 48),
 		"tray": Rect2(130, 6, 164, 172), "shelf": Rect2(130, 182, 164, 28),
+		"charms": Vector2(305, 164), "charms_step": Vector2(0, 10), "charms_wrap": 5,
 	}

@@ -117,6 +117,23 @@ leather dice cup are pixel art lying on the table.
 - Fights: floors 1-3 rat / wolf / bandit, 4-7 bandit / wolf / skeleton (new);
   elite the knight; boss the ogre (95 health now).
 
+## v0.6: charms (Martin)
+- Accessories make the bigger changes (add dice, change how play works);
+  CHARMS are Slay the Spire relics - little passive bonuses, unlimited.
+  "Something that changes the way that the rolls function without you having
+  to pick a new different thing." "Used" dice = those making the box's
+  pattern (Rules.used).
+- Charms (Martin OK'd the list; numbers MY CALLS): mending charm (5s and 6s
+  used heal 1 each), whetstone (pair row +2), iron ring (1s used block 2
+  each), gambler's token (a 6 on the first throw: +1 roll, once a turn),
+  lucky knot (start a fight with 5 block), snake eyes (two 1s on the table:
+  +4 damage). Tokens on the table by your health; one hops when it acts.
+- Where: finds after fights; every elite gives one for sure (its finds are
+  then equipment); the shop sells two (35).
+- Herb pouch (accessory) is now passive: 5s and up used heal 2 each.
+- Enemy intent: a bigger token - a sword and the damage (red, pulsing), a
+  shield and the block, or an arrow up (growing).
+
 ## Open
 - Upgrading boxes and dice (better faces, loaded dice, d8s) - not built.
 - More than one card refresh rule? Enemies with dice of their own?

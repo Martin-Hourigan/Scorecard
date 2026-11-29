@@ -26,4 +26,6 @@ the menu's update button fetches new versions.
 
 Tests: `godot --headless --path . --script res://tests/spot.gd`.
 Build: `build_apk.bat`. Release: `python tools/release.py 0.2 "what changed"`.
-Icon: `python tools/make_icon.py`. Dev: `--run` (the map), `--enemy <kind>`, `--shop`, `--gear left,right,accessory`, `--equip`, `--upright` (a tall window).
+Icon: `python tools/make_icon.py`. Charms: little passive bonuses (as many as you find), tokens by your health.
+
+Dev: `--run` (the map), `--charms a,b`, `--enemy <kind>`, `--shop`, `--gear left,right,accessory`, `--equip`, `--upright` (a tall window).

@@ -33,6 +33,7 @@ func _run() -> void:
 	await _turns()
 	await _keep()
 	await _finds_and_end()
+	await _charms()
 	await _upright()
 	print("SPOT %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails else 0)
@@ -322,7 +323,7 @@ func _finds_and_end() -> void:
 	check(g.mode == "reward" and g.finds.size() == 3 and g.gold > gold0, "an enemy down: gold, and three finds to pick from", "%s +%d" % [g.finds, g.gold - gold0])
 	var f: String = g.finds[0]
 	g.take(f)
-	check(g.mode == "equip" and (f == "die" or g.bag.has(f)), "  one taken: into the bag, then the equip screen", f)
+	check(g.mode == "equip" and (f == "die" or g.bag.has(f) or g.charms.has(f)), "  one taken: into the bag (or your charms), then the equip screen", f)
 	await _equip_screen()
 	g.done_equipping()
 	check(g.mode == "map" and g.reachable() == g.places[first].next, "  DONE: back to the map, the paths on from here", str(g.reachable()))
@@ -377,3 +378,69 @@ func _finds_and_end() -> void:
 	g.tap_box("five")
 	await frames(2)
 	check(g.mode == "over" and not g.won, "your health gone: you fell")
+
+
+## Each charm, with dice set by hand.
+func _use(id: String, d6: Array, d20 := 7) -> void:
+	g.fixed_d6 = d6
+	g.fixed_d20 = d20
+	g.rolls_left = 3
+	g.rolled = false
+	g.busy = false
+	g.roll()
+	g.tap_box(id)
+	g.tap_box(id)
+
+
+func _charms() -> void:
+	g.new_run()
+	g._start_fight("ogre")
+	await frames(2)
+	g.fixed_d6 = [5, 5, 2, 1, 3]
+	g.charms = ["whetstone"]
+	var ehp: int = g.enemy.hp
+	_use("pair", [5, 5, 2, 1, 3])
+	check(ehp - g.enemy.hp == 15, "whetstone: the pair row +2 (Slash on 5s: 13 + 2)", str(ehp - g.enemy.hp))
+	g.charms = ["mending"]
+	g.hp = 10
+	g._passives([5, 6, 2])
+	check(g.hp == 12, "mending charm: a 5 and a 6 used, heal 2", str(g.hp))
+	g.charms = ["iron_ring"]
+	g.block = 0
+	g._passives([1, 1, 3])
+	check(g.block == 4, "iron ring: two 1s used, block 4", str(g.block))
+	g.charms = ["snake_eyes"]
+	g.fixed_d6 = [1, 1, 4, 5, 6]
+	g.rolls_left = 3
+	g.roll()
+	ehp = g.enemy.hp
+	g.enemy.block = 0
+	g._passives([4, 5])
+	check(ehp - g.enemy.hp == 4, "snake eyes: two 1s on the table, +4 damage", str(ehp - g.enemy.hp))
+	g.charms = ["gambler"]
+	g._new_turn()
+	g.fixed_d6 = [6, 2, 3, 1, 1]
+	g.roll()
+	check(g.rolls_left == 3, "gambler's token: a 6 on the first throw, the roll back", str(g.rolls_left))
+	g.roll()
+	check(g.rolls_left == 2, "  only on the first throw", str(g.rolls_left))
+	g.charms = ["knot"]
+	g._start_fight("rat")
+	check(g.block == 5, "lucky knot: start the fight with 5 block", str(g.block))
+	g.charms = []
+	g.gear.accessory = "herbs"
+	g.hp = 10
+	g._passives([5, 6, 6])
+	check(g.hp == 16, "herb pouch (an accessory): 5s and up used, heal 2 each", str(g.hp))
+	g.gear.accessory = "talisman"
+	# an elite: a charm for sure
+	g.new_run()
+	g.charms = []
+	g.at = g.places.find(g.places.filter(func(p): return p.kind == "elite" or p.floor == 2)[0])
+	g.places[g.at].kind = "elite"
+	g._start_fight("knight")
+	g.enemy.hp = 1
+	_use("pair", [6, 6, 1, 2, 3])
+	check(g.charms.size() == 1 and g.mode == "reward" and g.finds.all(func(f): return not Data.CHARMS.has(f)), "an elite: a charm for sure, then equipment to pick from", "%s %s" % [g.charms, g.finds])
+	g._open_shop()
+	check(g.shop.filter(func(x): return Data.CHARMS.has(x[0])).size() == 2, "the shop sells two charms")

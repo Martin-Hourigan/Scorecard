@@ -67,14 +67,29 @@ const GEAR := {
 		"large": {"name": "Rain of arrows", "add": 40}}},
 	"talisman": {"name": "Talisman", "slot": "accessory", "color": Color(0.93, 0.72, 0.36), "add_die": 20, "adds": ["smite", "prayer"]},
 	"coin": {"name": "Lucky coin", "slot": "accessory", "color": Color(0.9, 0.8, 0.4), "rolls": 1},
-	"herbs": {"name": "Herb pouch", "slot": "accessory", "color": Color(0.5, 0.75, 0.45), "adds": ["mend"]},
+	"herbs": {"name": "Herb pouch", "slot": "accessory", "color": Color(0.5, 0.75, 0.45), "heal_high": 2,
+		"lines": ["5S AND UP USED:", "HEAL 2 EACH"]},
 }
 const SLOTS := ["left", "right", "accessory"]
 const START_GEAR := {"left": "shield", "right": "sword", "accessory": "talisman"}
+## Charms: little passive bonuses, as many as you find (Slay the Spire's
+## relics). "Used" dice: the ones that make the pattern of the box you use.
+## lines: what it says on a slip or in the shop.
+const CHARMS := {
+	"mending": {"name": "Mending charm", "lines": ["5S AND 6S USED:", "HEAL 1 EACH"], "color": Color(0.5, 0.78, 0.45)},
+	"whetstone": {"name": "Whetstone", "lines": ["YOUR PAIR ROW:", "+2"], "color": Color(0.6, 0.62, 0.66)},
+	"iron_ring": {"name": "Iron ring", "lines": ["1S USED:", "BLOCK 2 EACH"], "color": Color(0.5, 0.52, 0.6)},
+	"gambler": {"name": "Gambler's token", "lines": ["A 6 ON YOUR", "FIRST THROW:", "+1 ROLL"], "color": Color(0.85, 0.3, 0.3)},
+	"knot": {"name": "Lucky knot", "lines": ["START A FIGHT", "WITH 5 BLOCK"], "color": Color(0.85, 0.7, 0.35)},
+	"snake_eyes": {"name": "Snake eyes", "lines": ["TWO 1S:", "+4 DAMAGE"], "color": Color(0.4, 0.65, 0.35)},
+}
+const CHARM_NUMBERS := {"mending": 1, "whetstone": 2, "iron_ring": 2, "knot": 5, "snake_eyes": 4}
+
 ## What can turn up after a fight: equipment (into your bag, if you haven't
 ## got it) or another die (a d6 for the rest of the run). After an elite,
 ## equipment only.
-const FINDS := ["dagger", "mace", "greatsword", "bow", "coin", "herbs", "die"]
+const FINDS := ["dagger", "mace", "greatsword", "bow", "coin", "herbs", "die",
+	"mending", "whetstone", "iron_ring", "gambler", "knot", "snake_eyes"]
 
 ## The map: FLOORS rows of places, then the boss. PATHS paths climb from the
 ## bottom, each a lane over (or not) each floor; where they meet they join.
@@ -94,8 +109,9 @@ const BOSS := "ogre"
 
 ## Gold for a fight won (a fight / an elite, plus up to `spread` more).
 const GOLD := {"fight": 12, "elite": 28, "spread": 6}
-## The shop: three pieces of equipment you haven't got, a die and a mend.
-const PRICES := {"item": 40, "die": 30, "mend": 15}
+## The shop: three pieces of equipment you haven't got, two charms, a die
+## and a mend.
+const PRICES := {"item": 40, "charm": 35, "die": 30, "mend": 15}
 const MEND := 12  # health the shop's mend gives
 const REST := 0.35  # a rest stop heals this much of your health
 

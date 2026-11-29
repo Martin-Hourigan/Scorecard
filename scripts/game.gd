@@ -45,6 +45,9 @@ var gear := {}  # slot (left, right, accessory) -> item, or ""
 var bag: Array = []  # items you carry but don't hold
 var extra_d6 := 0  # d6s found on the way
 var picked := ""  # equip screen: the bag item picked up
+var charms: Array = []  # charms found (as many as you like)
+var charm_kick := {}  # charm -> s left wiggling (it just did something)
+var _gamble_done := false  # the gambler's token: once a turn
 var hp := 0
 var max_hp := 0
 var finds: Array = []  # the three on offer after a fight
@@ -121,6 +124,8 @@ func _dev_args() -> void:
 				var p := v.split(",")
 				gear = {"left": p[0], "right": p[1], "accessory": p[2] if p.size() > 2 else ""}
 				_start_fight(enemy.get("kind", "rat"))
+			"--charms":  # a,b,c
+				charms = Array(v.split(","))
 			"--shop":
 				new_run()
 				gold = 90
@@ -136,6 +141,7 @@ func _dev_args() -> void:
 func new_run() -> void:
 	gear = Data.START_GEAR.duplicate()
 	bag = []
+	charms = []
 	extra_d6 = 0
 	picked = ""
 	max_hp = Data.PLAYER.hp
@@ -209,6 +215,10 @@ func _open_shop() -> void:
 	shop.clear()
 	for g in items.slice(0, 3):
 		shop.append([g, Data.PRICES.item, false])
+	var new_charms: Array = Data.CHARMS.keys().filter(func(c): return not charms.has(c))
+	new_charms.shuffle()
+	for c in new_charms.slice(0, 2):
+		shop.append([c, Data.PRICES.charm, false])
 	shop.append(["die", Data.PRICES.die, false])
 	shop.append(["mend", Data.PRICES.mend, false])
 	mode = "shop"
@@ -227,7 +237,11 @@ func buy(k: int) -> bool:
 		"mend":
 			hp = mini(max_hp, hp + Data.MEND)
 		_:
-			bag.append(s[0])
+			if Data.CHARMS.has(s[0]):
+				charms.append(s[0])
+				_kick(s[0])
+			else:
+				bag.append(s[0])
 	s[2] = s[0] != "mend"  # mends can be bought again
 	return true
 
@@ -252,6 +266,9 @@ func _start_fight(kind: String) -> void:
 	block = 0
 	table.set_dice(Rules.dice_for(gear, extra_d6))
 	_new_turn()
+	if charms.has("knot"):
+		block += Data.CHARM_NUMBERS.knot
+		_kick("knot")
 
 
 func _new_turn() -> void:
@@ -259,6 +276,7 @@ func _new_turn() -> void:
 	rolled = false
 	selected = ""
 	block = 0
+	_gamble_done = false
 	table.release_all()
 
 
@@ -298,6 +316,12 @@ func _set_fixed() -> void:
 
 func _on_settled() -> void:
 	rolled = true
+	# the gambler's token: a 6 on the turn's first throw, a roll back
+	if charms.has("gambler") and not _gamble_done and rolls_left == Data.PLAYER.rolls + count_of("rolls") - 1:
+		_gamble_done = true
+		if dice_values().has(6):
+			rolls_left += 1
+			_kick("gambler")
 	if rolls_left <= 0:  # the last throw: all of them in one line
 		table.final_line_up(fixed_d6.is_empty())
 
@@ -321,9 +345,13 @@ func d20() -> int:
 	return table.d20_value()
 
 
-## What a box would do now (-1: its pattern isn't on the dice).
+## What a box would do now (-1: its pattern isn't on the dice). The
+## whetstone's +2 on the pair row counts.
 func preview(entry: Dictionary) -> int:
-	return Rules.amount(entry.def, dice_values(), d20())
+	var n := Rules.amount(entry.def, dice_values(), d20())
+	if n >= 0 and entry.id == "pair" and charms.has("whetstone"):
+		n += Data.CHARM_NUMBERS.whetstone
+	return n
 
 
 func toggle_keep(d) -> void:
@@ -359,6 +387,8 @@ func use_box(id: String) -> void:
 	selected = ""
 	sheet_to = 0.0
 	if n > 0:
+		if id == "pair" and charms.has("whetstone"):
+			_kick("whetstone")
 		match e.def.effect:
 			"damage":
 				hit_enemy(n)
@@ -366,9 +396,8 @@ func use_box(id: String) -> void:
 				block += n
 				_pop("you", "+%d" % n, Color(0.55, 0.7, 0.85))
 			"heal":
-				var before := hp
-				hp = mini(max_hp, hp + n)
-				_pop("you", "+%d" % (hp - before), Color(0.5, 0.8, 0.45))
+				_heal(n)
+		_passives(Rules.used(e.def.need, dice_values(), d20()))
 	if card.all(func(x): return x.used or x.def.get("always", false)):  # a full card: fresh again
 		for x in card:
 			x.used = false
@@ -377,6 +406,35 @@ func use_box(id: String) -> void:
 		_enemy_down()
 		return
 	_enemy_turn()
+
+
+## What charms and the herb pouch do after a box that did something, with
+## the dice it used.
+func _passives(used: Array) -> void:
+	var high := used.filter(func(v): return v >= 5).size()
+	if charms.has("mending") and high > 0:
+		_heal(high * Data.CHARM_NUMBERS.mending)
+		_kick("mending")
+	if count_of("heal_high") > 0 and high > 0:
+		_heal(high * count_of("heal_high"))
+	var ones := used.filter(func(v): return v == 1).size()
+	if charms.has("iron_ring") and ones > 0:
+		block += ones * Data.CHARM_NUMBERS.iron_ring
+		_kick("iron_ring")
+	if charms.has("snake_eyes") and dice_values().filter(func(v): return v == 1).size() >= 2:
+		hit_enemy(Data.CHARM_NUMBERS.snake_eyes)
+		_kick("snake_eyes")
+
+
+func _heal(n: int) -> void:
+	var before := hp
+	hp = mini(max_hp, hp + n)
+	if hp > before:
+		_pop("you", "+%d" % (hp - before), Color(0.5, 0.8, 0.45))
+
+
+func _kick(charm: String) -> void:
+	charm_kick[charm] = 0.4
 
 
 func hit_enemy(n: int) -> void:
@@ -428,9 +486,15 @@ func _enemy_down() -> void:
 	got += randi_range(0, Data.GOLD.spread)
 	gold += got
 	_pop("you", "+%d GOLD" % got, Pal.GOLD)
+	if elite:  # an elite always gives a charm
+		var new_charms: Array = Data.CHARMS.keys().filter(func(c): return not charms.has(c))
+		if not new_charms.is_empty():
+			var c: String = new_charms.pick_random()
+			charms.append(c)
+			_kick(c)
 	mode = "reward"
-	var owned: Array = bag + gear.values()
-	var pool: Array = Data.FINDS.filter(func(f): return (f == "die" and not elite) or (f != "die" and not owned.has(f)))
+	var owned: Array = bag + gear.values() + charms
+	var pool: Array = Data.FINDS.filter(func(f): return (f == "die" and not elite) or (f != "die" and not owned.has(f) and not (elite and Data.CHARMS.has(f))))
 	pool.shuffle()
 	finds = pool.slice(0, 3)
 
@@ -442,6 +506,9 @@ func take(find: String) -> void:
 		return
 	if find == "die":
 		extra_d6 += 1
+	elif Data.CHARMS.has(find):
+		charms.append(find)
+		_kick(find)
 	else:
 		bag.append(find)
 	picked = ""
@@ -501,6 +568,8 @@ func _process(delta: float) -> void:
 		set_layout(_upright_now())
 	for k in shake:
 		shake[k] = maxf(0.0, shake[k] - delta)
+	for k in charm_kick:
+		charm_kick[k] = maxf(0.0, charm_kick[k] - delta)
 	if not sheet_held:
 		sheet = move_toward(sheet, sheet_to, delta * 5.0)
 	for p in popups:

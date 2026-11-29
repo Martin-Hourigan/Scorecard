@@ -75,6 +75,54 @@ static func base(need: String, dice: Array, d20: int) -> int:
 	return -1
 
 
+## The dice that make the pattern (the best way, as base() counts it).
+static func used(need: String, dice: Array, d20: int) -> Array:
+	var c := _counts(dice)
+	var nums: Array = c.keys()
+	nums.sort()
+	nums.reverse()
+	match need:
+		"pair", "three", "four", "five":
+			var k: int = {"pair": 2, "three": 3, "four": 4, "five": 5}[need]
+			for v in nums:
+				if c[v] >= k:
+					var out := []
+					for i in k:
+						out.append(v)
+					return out
+		"two_pair", "full":
+			var best := -1
+			var pick := []
+			for a in nums:
+				for b in nums:
+					var ok: bool = (a > b and c[a] >= 2 and c[b] >= 2) if need == "two_pair" else (a != b and c[a] >= 3 and c[b] >= 2)
+					var n: int = (a + b) * 2 if need == "two_pair" else a * 3 + b * 2
+					if ok and n > best:
+						best = n
+						pick = [a, a, b, b] if need == "two_pair" else [a, a, a, b, b]
+			return pick
+		"run2", "run3", "small", "large":
+			var n: int = {"run2": 2, "run3": 3, "small": 4, "large": 5}[need]
+			for top in nums:
+				var ok := true
+				for v in range(top - n + 1, top + 1):
+					ok = ok and c.has(v)
+				if ok:
+					return range(top - n + 1, top + 1)
+		"low", "high":
+			return dice.filter(func(v): return (v <= 3) == (need == "low"))
+		"any":
+			return dice.duplicate()
+		"ones", "twos", "threes", "fours", "fives", "sixes":
+			var v: int = ["ones", "twos", "threes", "fours", "fives", "sixes"].find(need) + 1
+			return dice.filter(func(x): return x == v)
+		"twenty":
+			return [20] if d20 == 20 else []
+		"d20":
+			return [d20] if d20 > 0 else []
+	return []
+
+
 ## What box b would do with these dice: its amount, or -1 if its pattern
 ## isn't there (using it then scores nothing: it's crossed out).
 static func amount(b: Dictionary, dice: Array, d20: int) -> int:

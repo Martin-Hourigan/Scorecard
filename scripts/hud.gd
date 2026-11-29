@@ -282,24 +282,33 @@ func _draw_enemy() -> void:
 		_shield(r.position + Vector2(5, 85), game.enemy.block)
 	if game.enemy.grow > 0:
 		_text_right(r.position + Vector2(73, 87), "+%d" % game.enemy.grow, Pal.RED)
-	# the token: what it will do next
+	# the token: what it will do next - a sword and how hard (red, pulsing),
+	# a shield and how much, or an arrow up (getting stronger)
 	if game.mode == "fight":
 		var m: Array = game.intent()
-		draw_circle(token + Vector2(1, 1), 10.0, Pal.SHADOW)
-		draw_circle(token, 10.0, Color(0.55, 0.42, 0.25))
-		draw_circle(token, 8.0, Color(0.68, 0.53, 0.32))
 		var n: int = m[1] + (game.enemy.grow if m[0] == "attack" else 0)
+		var col: Color = {"attack": Pal.RED, "block": Color(0.3, 0.45, 0.65), "grow": Color(0.55, 0.35, 0.6)}[m[0]]
+		draw_circle(token + Vector2(1, 1), 13.0, Pal.SHADOW)
+		draw_circle(token, 13.0, Pal.PAPER)
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 160.0) if m[0] == "attack" else 1.0
+		draw_arc(token, 12.5, 0.0, TAU, 24, Color(col, 0.5 + 0.5 * pulse), 2.0)
+		var ic := token + Vector2(-7, 0)
 		match m[0]:
-			"attack":
-				for k in 6:
-					draw_rect(Rect2(token + Vector2(-6 + k, 1 - k), Vector2(1, 1)), Pal.INK)
-			"block":
-				draw_rect(Rect2(token + Vector2(-7, -4), Vector2(5, 4)), Pal.INK)
-				draw_rect(Rect2(token + Vector2(-6, 0), Vector2(3, 2)), Pal.INK)
-			"grow":
-				draw_rect(Rect2(token + Vector2(-6, -5), Vector2(1, 5)), Pal.INK)
-				draw_rect(Rect2(token + Vector2(-8, -3), Vector2(5, 1)), Pal.INK)
-		_text(token + Vector2(0, -2), str(n), Pal.INK)
+			"attack":  # a sword, point up-right
+				for k in 7:
+					draw_rect(Rect2(ic + Vector2(-2 + k, 3 - k), Vector2(2, 1)), Pal.INK)
+				draw_rect(Rect2(ic + Vector2(-3, 1), Vector2(4, 1)), col)
+				draw_rect(Rect2(ic + Vector2(-1, 1), Vector2(1, 4)), col)
+			"block":  # a shield
+				draw_rect(Rect2(ic + Vector2(-3, -4), Vector2(7, 5)), col)
+				draw_rect(Rect2(ic + Vector2(-2, 1), Vector2(5, 2)), col)
+				draw_rect(Rect2(ic + Vector2(-1, 3), Vector2(3, 1)), col)
+				draw_rect(Rect2(ic + Vector2(0, 4), Vector2(1, 1)), col)
+			"grow":  # an arrow up
+				draw_rect(Rect2(ic + Vector2(0, -4), Vector2(1, 9)), col)
+				draw_rect(Rect2(ic + Vector2(-2, -2), Vector2(5, 1)), col)
+				draw_rect(Rect2(ic + Vector2(-1, -3), Vector2(3, 1)), col)
+		_text(token + Vector2(-1, -4), str(n), col.darkened(0.2), 2)
 
 
 ## A small picture of each enemy, made of shapes.
@@ -329,7 +338,7 @@ func _portrait(pic: Rect2, kind: String) -> void:
 			draw_rect(Rect2(c + Vector2(-6, 0), Vector2(2, 2)), Pal.GOLD)
 			draw_rect(Rect2(c + Vector2(5, 0), Vector2(2, 2)), Pal.GOLD)
 		"knight":
-			draw_circle(c + Vector2(0, 18), 18.0, Color(0.42, 0.44, 0.5))
+			draw_circle(c + Vector2(0, 16), 11.0, Color(0.42, 0.44, 0.5))
 			draw_rect(Rect2(c + Vector2(-11, -18), Vector2(22, 26)), Color(0.6, 0.62, 0.68))
 			draw_rect(Rect2(c + Vector2(-9, -6), Vector2(18, 2)), Color(0.08, 0.08, 0.1))
 			draw_rect(Rect2(c + Vector2(-1, -18), Vector2(2, 26)), Color(0.48, 0.5, 0.56))
@@ -373,6 +382,7 @@ func _draw_you() -> void:
 	_coin(r.position + Vector2(r.size.x - 22, 14), game.gold)
 	if game.block > 0:
 		_shield(r.position + Vector2(48, 6), game.block)
+	_draw_charms()
 	# the cup, with a notch for each roll left
 	var can: bool = game.can_roll()
 	var leather := Color(0.36, 0.22, 0.14) if can else Color(0.24, 0.16, 0.11)
@@ -397,6 +407,11 @@ func _ink_of(item: String) -> Color:
 
 ## What an item does, as lines: [text, colour]. short: for a narrow slip.
 func item_lines(item: String) -> Array:
+	if Data.CHARMS.has(item):
+		var lines := [["CHARM", Pal.PENCIL]]
+		for l in Data.CHARMS[item].lines:
+			lines.append([l, Data.CHARMS[item].color.darkened(0.45)])
+		return lines
 	var it: Dictionary = Data.GEAR[item]
 	var out := []
 	out.append([{"hand": "ONE HAND", "two": "TWO HANDS", "accessory": "ACCESSORY"}[it.slot], Pal.PENCIL])
@@ -412,7 +427,37 @@ func item_lines(item: String) -> Array:
 		out.append(["  + " + Data.EXTRA[id].name.to_upper(), _ink_of(item)])
 	if it.has("rolls"):
 		out.append(["+%d ROLL" % it.rolls, _ink_of(item)])
+	for l in it.get("lines", []):
+		out.append([l, _ink_of(item)])
 	return out
+
+
+## Something's colour: a piece of equipment's or a charm's.
+func _color_of(what: String) -> Color:
+	if Data.CHARMS.has(what):
+		return Data.CHARMS[what].color
+	return Data.GEAR[what].color
+
+
+func _name_of(what: String) -> String:
+	if Data.CHARMS.has(what):
+		return Data.CHARMS[what].name
+	return Data.GEAR[what].name
+
+
+## Centred text, broken into lines that fit `w`; returns the y below it.
+func _text_wrap(mid_x: float, y: float, s: String, w: float, col: Color) -> float:
+	var line := ""
+	for word in s.split(" "):
+		var t := word if line == "" else line + " " + word
+		if Pal.width(t) - 1 > w and line != "":
+			_text_mid(mid_x, y, line, col)
+			y += 7
+			line = word
+		else:
+			line = t
+	_text_mid(mid_x, y, line, col)
+	return y + 7
 
 
 func _draw_finds() -> void:
@@ -420,14 +465,14 @@ func _draw_finds() -> void:
 		var r: Rect2 = s[1]
 		_paper(r)
 		var f: String = s[0]
-		var name: String = {"rest": "Rest", "die": "A die"}.get(f, Data.GEAR[f].name if Data.GEAR.has(f) else f)
-		_text_mid(r.get_center().x, r.position.y + 5, name.to_upper(), Pal.INK)
-		draw_rect(Rect2(r.position.x + 4, r.position.y + 13, r.size.x - 8, 1), Pal.INK)
-		var y := r.position.y + 18
+		var name: String = "A die" if f == "die" else _name_of(f)
+		var below := _text_wrap(r.get_center().x, r.position.y + 5, name.to_upper(), r.size.x - 4, Pal.INK)
+		draw_rect(Rect2(r.position.x + 4, below, r.size.x - 8, 1), Pal.INK)
+		var y := below + 5
 		if f == "die":
 			_text_mid(r.get_center().x, y, "+1 D6", Pal.PENCIL)
 			continue
-		draw_rect(Rect2(r.position.x + 4, r.position.y + 2, r.size.x - 8, 2), Data.GEAR[f].color)
+		draw_rect(Rect2(r.position.x + 4, r.position.y + 2, r.size.x - 8, 2), _color_of(f))
 		for line in item_lines(f):
 			_text(Vector2(r.position.x + 3, y), line[0], line[1])
 			y += 7
@@ -674,7 +719,7 @@ func shop_rects() -> Dictionary:
 
 
 func _shop_name(what: String) -> String:
-	return {"die": "A DIE", "mend": "MEND %d" % Data.MEND}.get(what, Data.GEAR[what].name.to_upper() if Data.GEAR.has(what) else what)
+	return {"die": "A DIE", "mend": "MEND %d" % Data.MEND}.get(what, _name_of(what).to_upper() if Data.GEAR.has(what) or Data.CHARMS.has(what) else what)
 
 
 func _tap_shop(p: Vector2) -> void:
@@ -703,8 +748,8 @@ func _draw_shop() -> void:
 		if k == shop_pick:
 			draw_rect(rc, Color(Pal.GOLD, 0.3))
 		var col := Pal.PENCIL if s[2] or game.gold < s[1] else Pal.INK
-		if Data.GEAR.has(s[0]):
-			draw_rect(Rect2(rc.position + Vector2(2, 5), Vector2(4, 4)), Data.GEAR[s[0]].color)
+		if Data.GEAR.has(s[0]) or Data.CHARMS.has(s[0]):
+			draw_rect(Rect2(rc.position + Vector2(2, 5), Vector2(4, 4)), _color_of(s[0]))
 		_text(rc.position + Vector2(9, 5), _shop_name(s[0]), col)
 		if s[2]:
 			_text_right(Vector2(rc.end.x - 2, rc.position.y + 5), "SOLD", Pal.PENCIL)
@@ -716,7 +761,7 @@ func _draw_shop() -> void:
 		var y: float = r.detail.position.y
 		_text(Vector2(r.detail.position.x, y), _shop_name(what), Pal.INK)
 		y += 9
-		if Data.GEAR.has(what):
+		if Data.GEAR.has(what) or Data.CHARMS.has(what):
 			for line in item_lines(what):
 				_text(Vector2(r.detail.position.x, y), line[0], line[1])
 				y += 7
@@ -727,3 +772,45 @@ func _draw_shop() -> void:
 	draw_rect(r.leave, Pal.PAPER_DARK)
 	draw_rect(r.leave, Pal.INK, false, 1.0)
 	_text_mid(r.leave.get_center().x, r.leave.position.y + 5, "LEAVE", Pal.INK)
+
+
+# ── Charms ─────────────────────────────────────────────────────────────────────
+# Each a little token on the table by your health; one that just did
+# something hops.
+
+func _draw_charms() -> void:
+	var at: Vector2 = game.L.charms
+	var step: Vector2 = game.L.charms_step
+	var wrap: int = game.L.charms_wrap
+	var across := Vector2(step.y, step.x)  # the next line of them
+	for i in game.charms.size():
+		var c: String = game.charms[i]
+		var p: Vector2 = at + step * (i % wrap) + across * (i / wrap)
+		if game.charm_kick.get(c, 0.0) > 0.0:
+			p.y -= roundf(sin(game.charm_kick[c] / 0.4 * PI) * 3.0)
+		_charm_token(p, c)
+
+
+func _charm_token(p: Vector2, c: String) -> void:
+	var col: Color = Data.CHARMS[c].color
+	draw_circle(p + Vector2(1, 1), 4.0, Pal.SHADOW)
+	draw_circle(p, 4.0, col)
+	var ink := col.darkened(0.55)
+	match c:
+		"mending":
+			draw_rect(Rect2(p + Vector2(-1, -2), Vector2(1, 4)), Pal.PAPER)
+			draw_rect(Rect2(p + Vector2(-2, -1), Vector2(4, 1)), Pal.PAPER)
+		"whetstone":
+			draw_rect(Rect2(p + Vector2(-2, -1), Vector2(4, 2)), ink)
+		"iron_ring":
+			draw_arc(p, 2.0, 0.0, TAU, 8, ink, 1.0)
+		"gambler":
+			draw_rect(Rect2(p + Vector2(-2, -2), Vector2(4, 4)), Pal.PAPER)
+			draw_rect(Rect2(p + Vector2(-1, -1), Vector2(1, 1)), ink)
+			draw_rect(Rect2(p + Vector2(0, 0), Vector2(1, 1)), ink)
+		"knot":
+			draw_arc(p + Vector2(-1, 0), 1.5, 0.0, TAU, 6, ink, 1.0)
+			draw_arc(p + Vector2(1, 0), 1.5, 0.0, TAU, 6, ink, 1.0)
+		"snake_eyes":
+			draw_rect(Rect2(p + Vector2(-2, -1), Vector2(1, 1)), Pal.RED)
+			draw_rect(Rect2(p + Vector2(1, -1), Vector2(1, 1)), Pal.RED)
