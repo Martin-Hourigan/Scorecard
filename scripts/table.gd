@@ -11,11 +11,14 @@ const ROLL_TIMEOUT := 6.0
 const DAMP := [0.6, 0.8]  # linear, angular: tumbling freely
 const DAMP_LATE := [4.0, 8.0]  # after LATE s: brought to rest quicker
 const LATE := 1.1
-const CALL_IT := 1.7  # s: anything still creeping by now is read where it lies
+const CALL_IT := 2.2  # s: anything still creeping by now is read where it lies
+const REST_PAUSE := 0.5  # s the dice lie where they landed before lining up
+const SfxScript = preload("res://scripts/sfx.gd")
 
 signal settled
 
 var camera: Camera3D
+var sfx  # the dice sounds
 var dice: Array = []  # Die nodes, d6s first then the d20
 var kept := {}  # die -> true while kept on the shelf
 var state := "idle"  # idle, rolling, lining
@@ -42,6 +45,8 @@ func screen(w: Vector3) -> Vector2:
 
 
 func build(layout: Dictionary) -> void:
+	sfx = SfxScript.new()
+	add_child(sfx)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.position = Vector3(0, 40, 0)
@@ -109,16 +114,16 @@ func _area(r: Rect2, mat: Material, walls: bool) -> void:
 	var p := _areas
 	_box(p, Vector3(c.x, -0.08, c.z), Vector3(size.x, 0.16, size.z), mat, true)
 	for s in [-1, 1]:
-		_box(p, Vector3(c.x + s * (size.x * 0.5 + t * 0.5), 0.3, c.z), Vector3(t, 0.6, size.z + t * 2), _rim_mat, true)
-		_box(p, Vector3(c.x, 0.3, c.z + s * (size.z * 0.5 + t * 0.5)), Vector3(size.x, 0.6, t), _rim_mat, true)
+		_box(p, Vector3(c.x + s * (size.x * 0.5 + t * 0.5), 0.3, c.z), Vector3(t, 0.6, size.z + t * 2), _rim_mat, true).set_meta("rim", true)
+		_box(p, Vector3(c.x, 0.3, c.z + s * (size.z * 0.5 + t * 0.5)), Vector3(size.x, 0.6, t), _rim_mat, true).set_meta("rim", true)
 	if walls:
 		for s in [-1, 1]:
-			_box(p, Vector3(c.x + s * (size.x * 0.5 + t * 0.5), 5, c.z), Vector3(t, 10, size.z + t * 2), null, false)
-			_box(p, Vector3(c.x, 5, c.z + s * (size.z * 0.5 + t * 0.5)), Vector3(size.x, 10, t), null, false)
+			_box(p, Vector3(c.x + s * (size.x * 0.5 + t * 0.5), 5, c.z), Vector3(t, 10, size.z + t * 2), null, false).set_meta("rim", true)
+			_box(p, Vector3(c.x, 5, c.z + s * (size.z * 0.5 + t * 0.5)), Vector3(size.x, 10, t), null, false).set_meta("rim", true)
 		_box(p, Vector3(c.x, 10, c.z), Vector3(size.x, 0.4, size.z), null, false)
 
 
-func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, visible_mesh: bool) -> void:
+func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, visible_mesh: bool) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = pos
 	var phys := PhysicsMaterial.new()
@@ -138,6 +143,7 @@ func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, visible_me
 		mi.material_override = mat
 		body.add_child(mi)
 	parent.add_child(body)
+	return body
 
 
 ## The dice for this fight: [[sides, colour or null], ...], lined up unrolled.
@@ -153,6 +159,9 @@ func set_dice(spec: Array) -> void:
 		var d := Die.new()
 		d.setup(spec[i][0], spec[i][1] if spec[i][1] != null else Color(0, 0, 0, 0))
 		order.append(i)
+		d.contact_monitor = true  # to hear it hit things
+		d.max_contacts_reported = 4
+		d.body_entered.connect(_on_hit.bind(d))
 		add_child(d)
 		d.hold()
 		dice.append(d)
@@ -245,6 +254,8 @@ func roll() -> bool:
 	_still = 0.0
 	_roll_t = 0.0
 	var free: Array = dice.filter(func(d): return not kept.has(d))
+	for i in mini(4, free.size()):  # scooped up: a rattle
+		get_tree().create_timer(i * 0.03).timeout.connect(sfx.play.bind("die", 0.2 + randf() * 0.15))
 	var tw := create_tween().set_parallel(true)
 	for i in free.size():
 		var d = free[i]
@@ -291,9 +302,37 @@ func _physics_process(delta: float) -> void:
 		d.set_meta("value", d.read_value())
 		d.hold()
 	state = "lining"
+	var my := _seq
+	await get_tree().create_timer(REST_PAUSE).timeout  # a moment to see where they fell
+	if my != _seq or state != "lining":
+		return
 	await line_up(0.18)
+	for i in mini(3, dice.size()):  # a light clatter as they drop into line
+		get_tree().create_timer(i * 0.04).timeout.connect(sfx.play.bind("tick", 0.35))
 	state = "idle"
 	settled.emit()
+
+
+## A die hit something: a click off another die, a knock off the rim, a thud
+## on the felt - as loud as it hit, and not too often from one die.
+func _on_hit(other: Node, d) -> void:
+	if d.freeze:
+		return
+	var speed: float = d.linear_velocity.length() + d.angular_velocity.length() * 0.15
+	if speed < 0.8:
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(d.get_meta("heard", 0)) < 40:
+		return
+	d.set_meta("heard", now)
+	var kind := "felt"
+	if other is RigidBody3D:
+		kind = "die"
+	elif other.has_meta("rim"):
+		kind = "rim"
+	elif speed < 1.6:  # rolling about on the felt: only the real drops are heard
+		return
+	sfx.play(kind, clampf(speed / 10.0, 0.0, 1.0))
 
 
 ## Every die to its place (row or shelf), its result facing the camera.

@@ -87,6 +87,17 @@ func _physics_roll() -> void:
 	var vals: Array = g.dice_values()
 	check(g.rolled and vals.size() == 6 and vals.slice(0, 5).all(func(v): return v >= 1 and v <= 6), "the dice thrown, settled and read", "%s d20 %d in %d frames" % [vals, g.d20(), t])
 	check(g.d20() >= 1 and g.d20() <= 20, "  and the talisman's d20")
+	await frames(12)
+	var heard: Dictionary = g.table.sfx.played
+	check(heard.get("die", 0) + heard.get("felt", 0) + heard.get("rim", 0) >= 6 and heard.get("tick", 0) > 0, "  heard: clicks, knocks and thuds as they land, ticks as they line up", str(heard))
+	var peaks := []
+	for kind in g.table.sfx.sounds:
+		var w: AudioStreamWAV = g.table.sfx.sounds[kind][0]
+		var peak := 0
+		for i in range(0, w.data.size(), 2):
+			peak = maxi(peak, absi(w.data.decode_s16(i)))
+		peaks.append(peak)
+	check(peaks.all(func(p): return p > 3000 and p < 32001), "  every sound loud enough, none clipped", str(peaks))
 	var faced := true
 	for d in g.table.dice:
 		faced = faced and d.value_facing(Vector3.UP) == d.read_value()

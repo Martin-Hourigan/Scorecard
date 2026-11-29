@@ -91,6 +91,14 @@ leather dice cup are pixel art lying on the table.
 - The last throw of a turn: every die, kept ones too, lines up in one row,
   lowest first, the d20 at the end.
 
+## Sounds and a pause (Martin)
+- "nice dice rolling sounds, and give the rolls like a half second more to
+  settle before lining them up". Sounds are made in code at start
+  (scripts/sfx.gd): click (die on die), knock (rim), thud (felt, only real
+  drops), tick (dropping into line), rattle (scooped up); volume by how hard
+  it hit, pitch nudged. Dice now lie where they fell 0.5 s before lining up,
+  and are read where they lie by 2.2 s (was 1.7).
+
 ## Open
 - Upgrading boxes and dice (better faces, loaded dice, d8s) - not built.
 - More than one card refresh rule? Enemies with dice of their own?
