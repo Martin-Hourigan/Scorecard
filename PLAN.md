@@ -144,6 +144,17 @@ leather dice cup are pixel art lying on the table.
   Talisman+ Smite on 19 or 20; Lucky coin+ +2 rolls; Herb pouch+ heals 3.
 - Item lines now show how much a row does (+3, X2, a flat 30).
 
+## Sounds, second go (Martin: "they're popping ... not a nice dull thud of
+heavy dice on velvet")
+- Rebuilt (sfx.gd): each sound a low sine thump dropping slightly in pitch,
+  a muffled (twice low-passed) breath of noise, a 4 ms eased swell at the
+  start (the old ones started at full loudness: the pop), soft-rounded peaks,
+  quieter per voice (-9 dB) so many at once don't clip; a Dice bus with a
+  2.6 kHz low-pass and a little room reverb. Measured: centres ~200-450 Hz,
+  under 2% of energy above 1 kHz (die-on-die used to ring at ~3 kHz). Pitched
+  so a phone speaker (little below ~250 Hz) still plays them.
+- tests/sound_demo.gd writes each.wav and roll.wav to listen to on a PC.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

@@ -92,14 +92,31 @@ func _physics_roll() -> void:
 	await frames(12)
 	var heard: Dictionary = g.table.sfx.played
 	check(heard.get("die", 0) + heard.get("felt", 0) + heard.get("rim", 0) >= 6 and heard.get("tick", 0) > 0, "  heard: clicks, knocks and thuds as they land, ticks as they line up", str(heard))
-	var peaks := []
+	# the sounds: low, soft-edged, no click at the start, nothing left ringing
+	var report := []
+	var ok := true
 	for kind in g.table.sfx.sounds:
 		var w: AudioStreamWAV = g.table.sfx.sounds[kind][0]
+		var n := w.data.size() / 2
 		var peak := 0
-		for i in range(0, w.data.size(), 2):
-			peak = maxi(peak, absi(w.data.decode_s16(i)))
-		peaks.append(peak)
-	check(peaks.all(func(p): return p > 3000 and p < 32001), "  every sound loud enough, none clipped", str(peaks))
+		var first := 0  # loudest in the first millisecond
+		var crossings := 0
+		var last := 0
+		var ms30 := int(0.03 * w.mix_rate)
+		for i in n:
+			var v := w.data.decode_s16(i * 2)
+			peak = maxi(peak, absi(v))
+			if i < w.mix_rate / 1000:
+				first = maxi(first, absi(v))
+			if i > 0 and i < ms30 and (v >= 0) != (last >= 0):
+				crossings += 1
+			last = v
+		var pitch := crossings * 0.5 / 0.03  # roughly the main pitch, Hz
+		var tail := absi(w.data.decode_s16((n - 1) * 2))
+		var limit: float = {"felt": 450.0, "die": 750.0, "rim": 650.0, "tick": 1000.0}[kind]
+		ok = ok and first < peak * 0.2 and pitch < limit and tail < peak * 0.02 and peak < 32000 and peak > 8000
+		report.append("%s ~%dHz start %d%% tail %d%%" % [kind, pitch, 100 * first / maxi(1, peak), 100 * tail / maxi(1, peak)])
+	check(ok, "  the sounds: low thumps, a soft start (no click), no ringing tail", ", ".join(report))
 	var faced := true
 	for d in g.table.dice:
 		faced = faced and d.value_facing(Vector3.UP) == d.read_value()
