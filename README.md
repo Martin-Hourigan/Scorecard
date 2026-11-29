@@ -19,6 +19,7 @@ the menu's update button fetches new versions.
 | equip screen | tap a bag item, then a slot; tap a slot to empty it; DONE (GEAR on the map opens it) |
 | map | tap a ringed place to go there |
 | shop | tap to see, again to buy; LEAVE |
+| rest stop | REST (heal) or tap an item to see its upgrade, again to upgrade it |
 | tap a box | pick it (it shows what it would do); tap it again to use it. Boxes with a ring (Strike, Guard) are never crossed out |
 | upright: drag the scorecard up | see all of it (it tucks away again after you use a box) |
 | phone back | the menu |

@@ -358,7 +358,36 @@ func _finds_and_end() -> void:
 	g.at = -1
 	g.places[rest].floor = 0  # (reachable from the start, for the test)
 	g.travel(rest)
-	check(g.hp == 10 + int(ceil(g.max_hp * Data.REST)) and g.mode == "equip", "a rest stop: health back, and a chance to change gear", str(g.hp))
+	check(g.mode == "rest", "a rest stop: rest or upgrade")
+	g.hud.tap(g.hud.rest_rects().rest.get_center())
+	check(g.hp == 10 + int(ceil(g.max_hp * Data.REST)) and g.mode == "equip", "  REST: health back, then the equip screen", str(g.hp))
+	g.done_equipping()
+	g.mode = "rest"
+	var items: Array = g.hud.rest_rects().items
+	var sword_row: Array = items.filter(func(x): return x[0] == "sword")[0]
+	g.hud.tap(sword_row[1].get_center())
+	check(g.upgraded.is_empty(), "  an item tapped: shows what its + would be")
+	g.hud.tap(sword_row[1].get_center())
+	check(g.upgraded == ["sword"] and g.mode == "equip" and not "sword" in g.upgradable(), "  again: upgraded (and only once)", str(g.upgraded))
+	var card := Rules.card_for(g.gear, g.upgraded)
+	check(card[0].def.name == "Slash" and Rules.amount(card[0].def, [5, 5, 1, 2, 3], 0) == 15, "  Sword+: Slash on two 5s, 10 + 5", str(Rules.amount(card[0].def, [5, 5, 1, 2, 3], 0)))
+	check(Rules.dice_for({"left": "dagger", "right": "", "accessory": ""}, 0, ["dagger"]).all(func(d): return d[0] == 6), "  Dagger+: no d4 any more")
+	var tcard := Rules.card_for({"left": "", "right": "", "accessory": "talisman"}, ["talisman"])
+	var smite: Dictionary = tcard.filter(func(e): return e.id == "smite")[0]
+	check(Rules.amount(smite.def, [1, 2, 3, 4, 5], 19) == 35, "  Talisman+: Smite on a 19 too")
+	check(Rules.item("coin", ["coin"]).rolls == 2 and Rules.item("herbs", ["herbs"]).heal_high == 3, "  Lucky coin+ two rolls, Herb pouch+ heals 3")
+	g.done_equipping()
+	g.gold = 100
+	g._open_shop()
+	var up_at := -1
+	for q in g.shop.size():
+		if g.shop[q][0].begins_with("up:"):
+			up_at = q
+	check(up_at >= 0, "the shop sells an upgrade", str(g.shop))
+	var what: String = g.shop[up_at][0].substr(3)
+	g.buy(up_at)
+	check(what in g.upgraded and g.gold == 100 - Data.UPGRADE_PRICE, "  bought: %s+" % what)
+	g.mode = "map"
 	# the boss
 	g.done_equipping()
 	g.at = g.places.find(g.places.filter(func(p): return p.floor == Data.MAP.floors - 1)[0])

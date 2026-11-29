@@ -41,7 +41,7 @@ const NEED_TEXT := {
 	"full": "FULL HOUSE", "run2": "2 IN A ROW", "run3": "3 IN A ROW", "small": "4 IN A ROW", "large": "5 IN A ROW",
 	"low": "1S 2S 3S", "high": "4S AND UP", "any": "ANYTHING",
 	"ones": "ONES", "twos": "TWOS", "threes": "THREES", "fours": "FOURS", "fives": "FIVES", "sixes": "SIXES",
-	"twenty": "D20 ON 20", "d20": "THE D20",
+	"twenty": "D20 ON 20", "d20_top": "D20 ON 19+", "d20": "THE D20",
 }
 
 ## Equipment. slot: hand (either hand), two (both hands), accessory.
@@ -70,6 +70,21 @@ const GEAR := {
 	"herbs": {"name": "Herb pouch", "slot": "accessory", "color": Color(0.5, 0.75, 0.45), "heal_high": 2,
 		"lines": ["5S AND UP USED:", "HEAL 2 EACH"]},
 }
+## Upgrades: what changes on each item's + version (rows merge row by row;
+## "dice": null drops the item's die change; "adds_plus": its added rows' changes).
+const PLUS := {
+	"sword": {"rows": {"pair": {"add": 5}, "three": {"add": 12}}},
+	"shield": {"rows": {"run2": {"mult": 3.0}, "full": {"add": 30}}},
+	"dagger": {"dice": null},
+	"mace": {"rows": {"two_pair": {"mult": 2.0}, "four": {"mult": 4.0}}},
+	"greatsword": {"rows": {"full": {"name": "Whirlwind", "effect": "damage", "mult": 0.0, "add": 30}}},
+	"bow": {"dice": [6, 10]},
+	"talisman": {"adds_plus": {"smite": {"need": "d20_top"}}},
+	"coin": {"rolls": 2},
+	"herbs": {"heal_high": 3, "lines": ["5S AND UP USED:", "HEAL 3 EACH"]},
+}
+const UPGRADE_PRICE := 45  # in the shop
+
 const SLOTS := ["left", "right", "accessory"]
 const START_GEAR := {"left": "shield", "right": "sword", "accessory": "talisman"}
 ## Charms: little passive bonuses, as many as you find (Slay the Spire's

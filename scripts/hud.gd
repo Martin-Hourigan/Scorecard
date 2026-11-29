@@ -8,6 +8,7 @@ extends Control
 
 const Pal = preload("res://scripts/pal.gd")
 const Data = preload("res://scripts/data.gd")
+const Rules = preload("res://scripts/rules.gd")
 
 var game
 
@@ -147,6 +148,8 @@ func tap(p: Vector2) -> void:
 			_tap_map(p)
 		"shop":
 			_tap_shop(p)
+		"rest":
+			_tap_rest(p)
 		"fight":
 			for r in rows():
 				if r[1].has_point(p):
@@ -183,11 +186,13 @@ func _draw() -> void:
 	if game.mode == "menu":
 		_draw_menu()
 		return
-	if game.mode in ["map", "shop"] or game.enemy.is_empty():
+	if game.mode in ["map", "shop", "rest"] or game.enemy.is_empty():
 		if game.mode == "map":
 			_draw_map()
 		elif game.mode == "shop":
 			_draw_shop()
+		elif game.mode == "rest":
+			_draw_rest()
 		elif game.mode == "equip":
 			_draw_equip()
 		_draw_popups()
@@ -406,30 +411,47 @@ func _ink_of(item: String) -> Color:
 
 
 ## What an item does, as lines: [text, colour]. short: for a narrow slip.
-func item_lines(item: String) -> Array:
+func item_lines(item: String, plus := false) -> Array:
 	if Data.CHARMS.has(item):
 		var lines := [["CHARM", Pal.PENCIL]]
 		for l in Data.CHARMS[item].lines:
 			lines.append([l, Data.CHARMS[item].color.darkened(0.45)])
 		return lines
-	var it: Dictionary = Data.GEAR[item]
+	var up: Array = game.upgraded + ([item] if plus else [])
+	var it: Dictionary = Rules.item(item, up)
 	var out := []
 	out.append([{"hand": "ONE HAND", "two": "TWO HANDS", "accessory": "ACCESSORY"}[it.slot], Pal.PENCIL])
 	for need in it.get("rows", {}):
+		var r: Dictionary = Data.STANDARD[need].duplicate()
+		r.merge(it.rows[need], true)
 		out.append([Data.NEED_TEXT[need], Pal.PENCIL])
-		out.append(["  " + it.rows[need].name.to_upper(), _ink_of(item)])
+		out.append(["  " + r.name.to_upper(), _ink_of(item)])
+		out.append(["   " + _how_much(r), _ink_of(item)])
 	if it.has("dice"):
 		out.append(["A D%d IS A D%d" % it.dice, _ink_of(item)])
 	if it.has("add_die"):
 		out.append(["+ A D%d" % it.add_die, _ink_of(item)])
 	for id in it.get("adds", []):
-		out.append([Data.NEED_TEXT[Data.EXTRA[id].need], Pal.PENCIL])
+		out.append([Data.NEED_TEXT[it.get("adds_plus", {}).get(id, {}).get("need", Data.EXTRA[id].need)], Pal.PENCIL])
 		out.append(["  + " + Data.EXTRA[id].name.to_upper(), _ink_of(item)])
 	if it.has("rolls"):
 		out.append(["+%d ROLL" % it.rolls, _ink_of(item)])
 	for l in it.get("lines", []):
 		out.append([l, _ink_of(item)])
 	return out
+
+
+## How much a row does, short: "+3" (the dice plus 3), "X2", "X1.5", or a
+## flat "30".
+func _how_much(r: Dictionary) -> String:
+	var m := float(r.mult)
+	var a := int(r.add)
+	if m == 0.0:
+		return str(a)
+	var t := "" if m == 1.0 else "X" + (str(int(m)) if m == floorf(m) else str(m))
+	if a != 0:
+		t += "+%d" % a
+	return t if t != "" else "X1"
 
 
 ## Something's colour: a piece of equipment's or a charm's.
@@ -442,7 +464,7 @@ func _color_of(what: String) -> Color:
 func _name_of(what: String) -> String:
 	if Data.CHARMS.has(what):
 		return Data.CHARMS[what].name
-	return Data.GEAR[what].name
+	return Data.GEAR[what].name + ("+" if what in game.upgraded else "")
 
 
 ## Centred text, broken into lines that fit `w`; returns the y below it.
@@ -552,7 +574,7 @@ func _draw_equip() -> void:
 		_text(rc.position + Vector2(3, 3), names[s], Pal.PENCIL)
 		if item != "":
 			draw_rect(Rect2(rc.position + Vector2(3, 12), Vector2(4, 4)), Data.GEAR[item].color)
-			_text(rc.position + Vector2(10, 12), Data.GEAR[item].name.to_upper(), Pal.INK)
+			_text(rc.position + Vector2(10, 12), _name_of(item).to_upper(), Pal.INK)
 			if shown == "":
 				shown = item
 	_text(Vector2(r.bag.front()[1].position.x if not r.bag.is_empty() else r.slots.left.position.x, (r.bag.front()[1].position.y - 10) if not r.bag.is_empty() else r.slots.accessory.end.y + 6), "BAG" if not r.bag.is_empty() else "BAG: EMPTY", Pal.PENCIL)
@@ -561,10 +583,10 @@ func _draw_equip() -> void:
 		if b[0] == game.picked:
 			draw_rect(rc, Color(Data.GEAR[b[0]].color, 0.35))
 		draw_rect(Rect2(rc.position + Vector2(2, 4), Vector2(4, 4)), Data.GEAR[b[0]].color)
-		_text(rc.position + Vector2(9, 4), Data.GEAR[b[0]].name.to_upper(), Pal.INK)
+		_text(rc.position + Vector2(9, 4), _name_of(b[0]).to_upper(), Pal.INK)
 	if shown != "":  # what it does
 		var y: float = r.detail.position.y
-		_text(Vector2(r.detail.position.x, y), Data.GEAR[shown].name.to_upper(), _ink_of(shown))
+		_text(Vector2(r.detail.position.x, y), _name_of(shown).to_upper(), _ink_of(shown))
 		y += 9
 		for line in item_lines(shown):
 			_text(Vector2(r.detail.position.x, y), line[0], line[1])
@@ -719,6 +741,8 @@ func shop_rects() -> Dictionary:
 
 
 func _shop_name(what: String) -> String:
+	if what.begins_with("up:"):
+		return "UPGRADE " + Data.GEAR[what.substr(3)].name.to_upper()
 	return {"die": "A DIE", "mend": "MEND %d" % Data.MEND}.get(what, _name_of(what).to_upper() if Data.GEAR.has(what) or Data.CHARMS.has(what) else what)
 
 
@@ -748,8 +772,8 @@ func _draw_shop() -> void:
 		if k == shop_pick:
 			draw_rect(rc, Color(Pal.GOLD, 0.3))
 		var col := Pal.PENCIL if s[2] or game.gold < s[1] else Pal.INK
-		if Data.GEAR.has(s[0]) or Data.CHARMS.has(s[0]):
-			draw_rect(Rect2(rc.position + Vector2(2, 5), Vector2(4, 4)), _color_of(s[0]))
+		if Data.GEAR.has(s[0]) or Data.CHARMS.has(s[0]) or s[0].begins_with("up:"):
+			draw_rect(Rect2(rc.position + Vector2(2, 5), Vector2(4, 4)), _color_of(s[0].trim_prefix("up:")))
 		_text(rc.position + Vector2(9, 5), _shop_name(s[0]), col)
 		if s[2]:
 			_text_right(Vector2(rc.end.x - 2, rc.position.y + 5), "SOLD", Pal.PENCIL)
@@ -761,7 +785,11 @@ func _draw_shop() -> void:
 		var y: float = r.detail.position.y
 		_text(Vector2(r.detail.position.x, y), _shop_name(what), Pal.INK)
 		y += 9
-		if Data.GEAR.has(what) or Data.CHARMS.has(what):
+		if what.begins_with("up:"):
+			for line in item_lines(what.substr(3), true):
+				_text(Vector2(r.detail.position.x, y), line[0], line[1])
+				y += 7
+		elif Data.GEAR.has(what) or Data.CHARMS.has(what):
 			for line in item_lines(what):
 				_text(Vector2(r.detail.position.x, y), line[0], line[1])
 				y += 7
@@ -814,3 +842,64 @@ func _charm_token(p: Vector2, c: String) -> void:
 		"snake_eyes":
 			draw_rect(Rect2(p + Vector2(-2, -1), Vector2(1, 1)), Pal.RED)
 			draw_rect(Rect2(p + Vector2(1, -1), Vector2(1, 1)), Pal.RED)
+
+
+# ── A rest stop ────────────────────────────────────────────────────────────────
+# A sheet with two choices: REST (heal) or UPGRADE - then the things you could
+# make +, each with what it would be. Tap one to see it, again to upgrade it.
+
+var rest_pick := ""
+
+
+func rest_rects() -> Dictionary:
+	var sheet := _map_sheet()
+	var out := {"sheet": sheet, "rest": Rect2(sheet.position.x + 6, sheet.position.y + 22, 110, 18), "items": []}
+	var list: Array = game.upgradable()
+	for k in list.size():
+		out.items.append([list[k], Rect2(sheet.position.x + 6, sheet.position.y + 62 + k * 13, 110, 12)])
+	out.detail = Rect2(sheet.position.x + 124, sheet.position.y + 22, sheet.size.x - 130, 170)
+	if game.L.upright:
+		out.detail = Rect2(sheet.position.x + 6, sheet.position.y + 66 + list.size() * 13, sheet.size.x - 12, 170)
+	return out
+
+
+func _tap_rest(p: Vector2) -> void:
+	var r := rest_rects()
+	if r.rest.has_point(p):
+		rest_pick = ""
+		game.rest_heal()
+		return
+	for it in r.items:
+		if it[1].has_point(p):
+			if rest_pick == it[0]:
+				rest_pick = ""
+				game.upgrade(it[0])
+			else:
+				rest_pick = it[0]
+			return
+
+
+func _draw_rest() -> void:
+	var r := rest_rects()
+	_paper(r.sheet)
+	_text(r.sheet.position + Vector2(6, 6), "A REST STOP", Pal.INK)
+	var hp_text := "%d/%d" % [game.hp, game.max_hp]
+	_text(Vector2(r.sheet.end.x - 6 - Pal.width(hp_text), r.sheet.position.y + 6), hp_text, Pal.RED)
+	draw_rect(Rect2(r.sheet.position.x + 5, r.sheet.position.y + 14, r.sheet.size.x - 10, 1), Pal.INK)
+	draw_rect(r.rest, Pal.PAPER_DARK)
+	draw_rect(r.rest, Pal.INK, false, 1.0)
+	_text_mid(r.rest.get_center().x, r.rest.position.y + 7, "REST: HEAL %d" % int(ceil(game.max_hp * Data.REST)), Pal.INK)
+	_text(Vector2(r.rest.position.x, r.rest.end.y + 10), "OR UPGRADE:" if not r.items.is_empty() else "NOTHING TO UPGRADE", Pal.PENCIL)
+	for it in r.items:
+		var rc: Rect2 = it[1]
+		if it[0] == rest_pick:
+			draw_rect(rc, Color(Data.GEAR[it[0]].color, 0.35))
+		draw_rect(Rect2(rc.position + Vector2(2, 4), Vector2(4, 4)), Data.GEAR[it[0]].color)
+		_text(rc.position + Vector2(9, 4), Data.GEAR[it[0]].name.to_upper(), Pal.INK)
+	if rest_pick != "":
+		var y: float = r.detail.position.y
+		_text(Vector2(r.detail.position.x, y), Data.GEAR[rest_pick].name.to_upper() + "+", _ink_of(rest_pick))
+		y += 9
+		for line in item_lines(rest_pick, true):
+			_text(Vector2(r.detail.position.x, y), line[0], line[1])
+			y += 7

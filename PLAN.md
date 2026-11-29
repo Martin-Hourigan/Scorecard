@@ -134,7 +134,19 @@ leather dice cup are pixel art lying on the table.
 - Enemy intent: a bigger token - a sword and the damage (red, pulsing), a
   shield and the block, or an arrow up (growing).
 
+## v0.7: upgrades (Martin)
+- Weapons and accessories can be upgraded once each (+). A rest stop is now
+  a choice: REST (heal 35%) or UPGRADE one item you hold or carry (tap to see
+  its + version, again to make it). The shop sells one upgrade (45).
+- Upgrades (data.gd PLUS, MY CALLS): Sword+ Slash +5, Cleave +12; Shield+
+  Block x3, Shield wall 30; Dagger+ no d4 (rows kept); Mace+ Bash x2, Smash
+  x4; Greatsword+ also full house -> Whirlwind 30; Bow+ its d8 a d10;
+  Talisman+ Smite on 19 or 20; Lucky coin+ +2 rolls; Herb pouch+ heals 3.
+- Item lines now show how much a row does (+3, X2, a flat 30).
+
 ## Open
+- Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
+  it right now").
 - Upgrading boxes and dice (better faces, loaded dice, d8s) - not built.
 - More than one card refresh rule? Enemies with dice of their own?
 - Map between fights (choose paths) vs a straight line.

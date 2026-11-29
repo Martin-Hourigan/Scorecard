@@ -46,6 +46,7 @@ var bag: Array = []  # items you carry but don't hold
 var extra_d6 := 0  # d6s found on the way
 var picked := ""  # equip screen: the bag item picked up
 var charms: Array = []  # charms found (as many as you like)
+var upgraded: Array = []  # items made + (at a rest stop, or bought)
 var charm_kick := {}  # charm -> s left wiggling (it just did something)
 var _gamble_done := false  # the gambler's token: once a turn
 var hp := 0
@@ -124,6 +125,10 @@ func _dev_args() -> void:
 				var p := v.split(",")
 				gear = {"left": p[0], "right": p[1], "accessory": p[2] if p.size() > 2 else ""}
 				_start_fight(enemy.get("kind", "rat"))
+			"--rest":
+				new_run()
+				bag = ["bow"]
+				mode = "rest"
 			"--charms":  # a,b,c
 				charms = Array(v.split(","))
 			"--shop":
@@ -142,6 +147,7 @@ func new_run() -> void:
 	gear = Data.START_GEAR.duplicate()
 	bag = []
 	charms = []
+	upgraded = []
 	extra_d6 = 0
 	picked = ""
 	max_hp = Data.PLAYER.hp
@@ -159,7 +165,7 @@ func count_of(key: String) -> int:
 	var n := 0
 	for s in gear:
 		if gear[s] != "":
-			n += int(Data.GEAR[gear[s]].get(key, 0))
+			n += int(Rules.item(gear[s], upgraded).get(key, 0))
 	return n
 
 
@@ -199,11 +205,37 @@ func travel(i: int) -> void:
 		"shop":
 			_open_shop()
 		"rest":
-			var before := hp
-			hp = mini(max_hp, hp + int(ceil(max_hp * Data.REST)))
-			_pop("you", "+%d" % (hp - before), Color(0.5, 0.8, 0.45))
-			picked = ""
-			mode = "equip"
+			mode = "rest"  # rest, or upgrade something
+
+
+# ── A rest stop: rest (heal) or upgrade an item ────────────────────────────────
+
+func rest_heal() -> void:
+	if mode != "rest":
+		return
+	_heal(int(ceil(max_hp * Data.REST)))
+	picked = ""
+	mode = "equip"
+
+
+## What could be upgraded: everything held or in the bag, not yet +.
+func upgradable() -> Array:
+	var all: Array = gear.values().filter(func(g): return g != "") + bag
+	var out := []
+	for g in all:
+		if not g in out and not g in upgraded and Data.PLUS.has(g):
+			out.append(g)
+	return out
+
+
+func upgrade(item_name: String) -> bool:
+	if not item_name in upgradable():
+		return false
+	upgraded.append(item_name)
+	if mode == "rest":
+		picked = ""
+		mode = "equip"
+	return true
 
 
 # ── The shop ───────────────────────────────────────────────────────────────────
@@ -219,6 +251,9 @@ func _open_shop() -> void:
 	new_charms.shuffle()
 	for c in new_charms.slice(0, 2):
 		shop.append([c, Data.PRICES.charm, false])
+	var can: Array = upgradable()
+	if not can.is_empty():
+		shop.append(["up:" + can.pick_random(), Data.UPGRADE_PRICE, false])
 	shop.append(["die", Data.PRICES.die, false])
 	shop.append(["mend", Data.PRICES.mend, false])
 	mode = "shop"
@@ -237,7 +272,9 @@ func buy(k: int) -> bool:
 		"mend":
 			hp = mini(max_hp, hp + Data.MEND)
 		_:
-			if Data.CHARMS.has(s[0]):
+			if s[0].begins_with("up:"):
+				upgraded.append(s[0].substr(3))
+			elif Data.CHARMS.has(s[0]):
 				charms.append(s[0])
 				_kick(s[0])
 			else:
@@ -259,12 +296,12 @@ func _start_fight(kind: String) -> void:
 	var def: Dictionary = Data.ENEMIES[kind]
 	enemy = {"kind": kind, "def": def, "hp": int(def.hp), "block": 0, "grow": 0, "move": 0}
 	card.clear()
-	for e in Rules.card_for(gear):
+	for e in Rules.card_for(gear, upgraded):
 		e.used = false
 		e.wrote = 0
 		card.append(e)
 	block = 0
-	table.set_dice(Rules.dice_for(gear, extra_d6))
+	table.set_dice(Rules.dice_for(gear, extra_d6, upgraded))
 	_new_turn()
 	if charms.has("knot"):
 		block += Data.CHARM_NUMBERS.knot

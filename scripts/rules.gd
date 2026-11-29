@@ -70,6 +70,8 @@ static func base(need: String, dice: Array, d20: int) -> int:
 			return c[v] * v if c.has(v) else -1
 		"twenty":
 			return 20 if d20 == 20 else -1
+		"d20_top":
+			return 20 if d20 >= 19 else -1
 		"d20":
 			return d20 if d20 > 0 else -1
 	return -1
@@ -118,6 +120,8 @@ static func used(need: String, dice: Array, d20: int) -> Array:
 			return dice.filter(func(x): return x == v)
 		"twenty":
 			return [20] if d20 == 20 else []
+		"d20_top":
+			return [d20] if d20 >= 19 else []
 		"d20":
 			return [d20] if d20 > 0 else []
 	return []
@@ -132,19 +136,48 @@ static func amount(b: Dictionary, dice: Array, d20: int) -> int:
 	return int(floor(p * float(b.mult))) + int(b.add)
 
 
+## An item as it is: its own data, or with its upgrade (PLUS) merged in.
+static func item(name: String, up: Array = []) -> Dictionary:
+	var it: Dictionary = Data.GEAR[name].duplicate(true)
+	if not name in up or not Data.PLUS.has(name):
+		return it
+	var plus: Dictionary = Data.PLUS[name]
+	for k in plus:
+		match k:
+			"rows":
+				var rows: Dictionary = it.get("rows", {})
+				for need in plus.rows:
+					var r: Dictionary = rows.get(need, {}).duplicate()
+					r.merge(plus.rows[need], true)
+					rows[need] = r
+				it.rows = rows
+			"dice":
+				if plus.dice == null:
+					it.erase("dice")
+				else:
+					it.dice = plus.dice
+			"adds_plus":
+				it.adds_plus = plus.adds_plus
+			_:
+				it[k] = plus[k]
+	it.name = it.name + "+"
+	it.up = true
+	return it
+
+
 ## The scorecard for what you carry: the standard rows, each replaced by
 ## the equipment that changes it (the right hand over the left), then the
 ## rows special equipment adds. Each: {id, def, item (or "")}.
-static func card_for(gear: Dictionary) -> Array:
+static func card_for(gear: Dictionary, up: Array = []) -> Array:
 	var out := []
 	for need in Data.ROWS:
 		var def: Dictionary = Data.STANDARD[need].duplicate()
 		var item := ""
 		for slot in ["left", "right", "accessory"]:
 			var g: String = gear.get(slot, "")
-			if g != "" and Data.GEAR[g].get("rows", {}).has(need):
+			if g != "" and item(g, up).get("rows", {}).has(need):
 				def = Data.STANDARD[need].duplicate()
-				def.merge(Data.GEAR[g].rows[need], true)
+				def.merge(item(g, up).rows[need], true)
 				def.erase("always")  # an item's version is crossed out like any box
 				if Data.STANDARD[need].get("always", false):
 					def.always = true  # ...except the pair and 2 in a row, always there
@@ -153,14 +186,17 @@ static func card_for(gear: Dictionary) -> Array:
 	for slot in ["left", "right", "accessory"]:
 		var g: String = gear.get(slot, "")
 		if g != "":
-			for id in Data.GEAR[g].get("adds", []):
-				out.append({"id": id, "def": Data.EXTRA[id], "item": g})
+			var it := item(g, up)
+			for id in it.get("adds", []):
+				var def: Dictionary = Data.EXTRA[id].duplicate()
+				def.merge(it.get("adds_plus", {}).get(id, {}), true)
+				out.append({"id": id, "def": def, "item": g})
 	return out
 
 
 ## The dice for what you carry: [[sides, colour or null], ...]. d6s, changed
 ## by items that change a die, then the dice items add.
-static func dice_for(gear: Dictionary, extra_d6: int) -> Array:
+static func dice_for(gear: Dictionary, extra_d6: int, up: Array = []) -> Array:
 	var out := []
 	for i in Data.PLAYER.d6 + extra_d6:
 		out.append([6, null])
@@ -168,7 +204,7 @@ static func dice_for(gear: Dictionary, extra_d6: int) -> Array:
 		var g: String = gear.get(slot, "")
 		if g == "":
 			continue
-		var it: Dictionary = Data.GEAR[g]
+		var it: Dictionary = item(g, up)
 		if it.has("dice"):
 			for d in out:
 				if d[0] == it.dice[0] and d[1] == null:
