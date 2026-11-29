@@ -55,9 +55,24 @@ func _rules() -> void:
 	for c in [["two_pair", [5, 5, 2, 2, 3], 14], ["two_pair", [5, 5, 5, 2, 3], -1], ["run2", [1, 3, 5, 6, 6], 11],
 			["run2", [1, 3, 5, 1, 3], -1], ["run3", [2, 3, 4, 6, 6], 9], ["ones", [1, 1, 4, 1, 6], 3], ["fives", [2, 3, 4, 6, 6], -1]]:
 		check(Rules.base(c[0], c[1], 0) == c[2], "%s on %s: %d" % c, str(Rules.base(c[0], c[1], 0)))
-	check(Rules.amount(Data.BOXES.strike, [5, 5, 1, 2, 3], 0) == 10, "Strike on a pair of 5s: 10")
-	check(Rules.amount(Data.BOXES.slash, [5, 5, 2, 2, 3], 0) == 18, "Slash on two pairs (5s, 2s): 14 + 4")
-	check(Rules.amount(Data.BOXES.block, [1, 2, 6, 3, 5], 0) == 12, "Block on 1, 2, 3: twice 6")
+	check(Rules.base("pair", [4, 9, 17, 9, 2], 0) == 18, "any dice count: a pair of 9s (a d20 and a d10)")
+	check(Rules.base("small", [3, 4, 5, 6, 1], 0) == 18 and Rules.base("run3", [7, 8, 9, 1, 1], 0) == 24, "  runs past 6")
+	# the card for what you hold
+	var card := Rules.card_for({"left": "shield", "right": "sword", "accessory": "talisman"})
+	var by := {}
+	for e in card:
+		by[e.id] = e
+	check(card.size() == Data.ROWS.size() + 2, "the card: a row per pattern, plus the talisman's two", str(card.size()))
+	check(by.pair.def.name == "Slash" and by.pair.item == "sword" and by.pair.def.get("always", false), "  the sword makes the pair a Slash (still always there)")
+	check(by.run2.def.name == "Block" and by.run2.item == "shield", "  the shield makes 2 in a row a Block")
+	check(by.two_pair.item == "" and by.two_pair.def.name == Data.STANDARD.two_pair.name, "  rows nothing changes stay standard")
+	check(Rules.amount(by.pair.def, [5, 5, 1, 2, 3], 0) == 13, "  Slash on a pair of 5s: 10 + 3")
+	var gs := Rules.card_for({"left": "", "right": "greatsword", "accessory": ""})
+	var changed := gs.filter(func(e): return e.item == "greatsword").size()
+	check(changed == 4 and gs.size() == Data.ROWS.size(), "a greatsword (two hands) changes four rows", str(changed))
+	var dice := Rules.dice_for({"left": "dagger", "right": "bow", "accessory": "talisman"}, 0)
+	var sides := dice.map(func(d): return d[0])
+	check(sides == [4, 8, 6, 6, 6, 20] and dice[0][1] == Data.GEAR.dagger.color, "the dagger makes a d6 a d4, the bow one a d8, the talisman adds a d20 - each its colour", str(sides))
 
 
 ## The real thing: physical dice thrown, settled, read and lined up.
@@ -69,8 +84,8 @@ func _physics_roll() -> void:
 	while not g.rolled and t < 600:
 		await physics_frame
 		t += 1
-	var vals: Array = g.d6()
-	check(g.rolled and vals.size() == 5 and vals.all(func(v): return v >= 1 and v <= 6), "the dice thrown, settled and read", "%s d20 %d in %d frames" % [vals, g.d20(), t])
+	var vals: Array = g.dice_values()
+	check(g.rolled and vals.size() == 6 and vals.slice(0, 5).all(func(v): return v >= 1 and v <= 6), "the dice thrown, settled and read", "%s d20 %d in %d frames" % [vals, g.d20(), t])
 	check(g.d20() >= 1 and g.d20() <= 20, "  and the talisman's d20")
 	var faced := true
 	for d in g.table.dice:
@@ -85,25 +100,26 @@ func _turns() -> void:
 	g.fixed_d6 = [5, 5, 2, 1, 3]
 	g.fixed_d20 = 7
 	var ehp: int = g.enemy.hp
-	g.tap_box("strike")
+	g.tap_box("pair")
 	check(g.selected == "", "no box before rolling")
 	g.roll()
-	g.tap_box("strike")
-	check(g.selected == "strike" and g.enemy.hp == ehp, "a box tapped: picked, not used yet")
-	g.tap_box("strike")
-	check(g.enemy.hp == ehp - 10, "  again: used - Strike on two 5s hits for 10", str(ehp - g.enemy.hp))
-	check(not g._entry("strike").used, "  Strike (your hands) is always there: not crossed out")
+	g.tap_box("pair")
+	check(g.selected == "pair" and g.enemy.hp == ehp, "a box tapped: picked, not used yet")
+	g.tap_box("pair")
+	check(g.enemy.hp == ehp - 13, "  again: used - the sword's Slash on two 5s hits for 13", str(ehp - g.enemy.hp))
+	check(not g._entry("pair").used, "  the pair is always there: not crossed out")
 	var m: Array = g.enemy.def.moves[0]
 	check(g.hp == Data.PLAYER.hp - m[1], "the rat bites as it showed", str(g.hp))
 	check(g.rolls_left == Data.PLAYER.rolls and not g.rolled, "a new turn: rolls back, roll first")
+	var hp_before: int = g.hp
 	g.roll()
-	g.tap_box("block")
-	g.tap_box("block")
-	check(g.block == 0 or g.hp == Data.PLAYER.hp - m[1] - maxi(0, g.enemy.def.moves[1][1] - 12), "Block (1, 2, 3 = 12) soaks the next bite", str(g.hp))
+	g.tap_box("run2")
+	g.tap_box("run2")
+	check(g.hp == hp_before - maxi(0, g.enemy.def.moves[1][1] - 10), "the shield's Block (2 and 3, twice) soaks the next bite", str(g.hp))
 	g.roll()
-	g.tap_box("ruin")
-	g.tap_box("ruin")
-	check(g._entry("ruin").used and g._entry("ruin").wrote == 0, "a box that doesn't fit: crossed out for nothing")
+	g.tap_box("five")
+	g.tap_box("five")
+	check(g._entry("five").used and g._entry("five").wrote == 0, "a box that doesn't fit: crossed out for nothing")
 	# fill the rest of the card: it comes back fresh
 	g.hp = 999
 	for e in g.card.duplicate():
@@ -137,6 +153,25 @@ func _keep() -> void:
 		await physics_frame
 		t += 1
 	check(d.read_value() == before and g.table.kept.has(d), "  rolled again: the kept one stays as it was")
+	g.rolled = false
+	g.roll()
+	t = 0
+	while not g.rolled and t < 600:
+		await physics_frame
+		t += 1
+	g.rolled = false
+	await frames(2)
+	g.rolls_left = 0
+	g._on_settled()
+	await frames(20)
+	var row_y := []
+	var nums := []
+	for i in g.table.order:
+		row_y.append(roundi(g.table.screen(g.table.dice[i].global_position).y / 3.0))
+		nums.append(g.table.dice[i].read_value() if g.table.dice[i].sides != 20 else 99)
+	var sorted_nums := nums.duplicate()
+	sorted_nums.sort()
+	check(g.table.kept.is_empty() and row_y.all(func(y): return y == row_y[0]) and nums == sorted_nums, "the last throw: all the dice in one row, lowest first", "%s rows %s" % [nums, row_y])
 	check(g.hud.rows().size() == g.card.size(), "the card shows every box")
 
 
@@ -148,9 +183,11 @@ func _upright() -> void:
 	g.set_layout(true)
 	await frames(3)
 	check(Vector2(root.content_scale_size) == Vector2(216, 384), "upright: a 216x384 screen")
+	g.sheet = 1.0
 	var inside := true
 	for r in g.hud.rows():
-		inside = inside and g.L.card.encloses(r[1])
+		inside = inside and g.hud.card_rect().encloses(r[1]) and r[1].end.y <= 384
+	g.sheet = 0.0
 	check(inside and g.hud.rows().size() == g.card.size(), "  every box on the card, in two columns")
 	g.roll()
 	var t := 0
@@ -177,7 +214,7 @@ func _upright() -> void:
 	var shown := 0
 	for r in g.hud.rows():
 		shown += 1 if r[1].end.y <= 384 else 0
-	check(shown == 2 and g.hud.rows()[0][0] == "strike", "upright, the card tucked away: only its first row (Strike, Guard) shows", str(shown))
+	check(shown == 2 and g.hud.rows()[0][0] == "pair", "upright, the card tucked away: only its first row (pair, 2 in a row) shows", str(shown))
 	g.hud.tap(Vector2(1, 1))  # nothing
 	var press := InputEventScreenTouch.new()
 	press.index = 3
@@ -207,6 +244,34 @@ func _upright() -> void:
 		g.next_rotation()
 
 
+## The equip screen: a bag item into a slot, a two-handed one into both hands.
+func _equip_screen() -> void:
+	g.bag = ["greatsword", "dagger", "coin"]
+	g.picked = ""
+	var r: Dictionary = g.hud.equip_rects()
+	g.hud.tap(r.bag[0][1].get_center())
+	check(g.picked == "greatsword", "equip: a bag item tapped is picked up")
+	g.hud.tap(r.slots.left.get_center())
+	check(g.gear.right == "greatsword" and g.gear.left == "" and g.bag.has("sword") and g.bag.has("shield"), "  into a hand: a two-handed one takes both, the sword and shield to the bag", str(g.gear))
+	r = g.hud.equip_rects()
+	var dagger_at: int = g.bag.find("dagger")
+	g.hud.tap(r.bag[dagger_at][1].get_center())
+	g.hud.tap(r.slots.accessory.get_center())
+	check(g.gear.accessory == "talisman" and g.picked == "dagger", "  a dagger won't go in the accessory slot")
+	g.hud.tap(r.slots.left.get_center())
+	check(g.gear.left == "dagger" and g.gear.right == "" and g.bag.has("greatsword"), "  a one-handed one in the left: the greatsword back to the bag", str(g.gear))
+	r = g.hud.equip_rects()
+	g.hud.tap(r.slots.accessory.get_center())
+	check(g.gear.accessory == "" and g.bag.has("talisman"), "  a slot tapped, nothing picked: its item back to the bag")
+	r = g.hud.equip_rects()
+	g.hud.tap(r.bag[g.bag.find("talisman")][1].get_center())
+	g.hud.tap(r.slots.accessory.get_center())
+	r = g.hud.equip_rects()
+	g.hud.tap(r.bag[g.bag.find("sword")][1].get_center())
+	g.hud.tap(r.slots.right.get_center())
+	check(g.gear == {"left": "dagger", "right": "sword", "accessory": "talisman"}, "  back: dagger, sword, talisman", str(g.gear))
+
+
 func _finds_and_end() -> void:
 	g.new_run()
 	await frames(2)
@@ -214,15 +279,15 @@ func _finds_and_end() -> void:
 	g.fixed_d20 = 20
 	g.enemy.hp = 1
 	g.roll()
-	g.tap_box("strike")
-	g.tap_box("strike")
+	g.tap_box("pair")
+	g.tap_box("pair")
 	check(g.mode == "reward" and g.finds.size() == 3, "an enemy down: three finds to pick from", str(g.finds))
 	var f: String = g.finds[0]
 	g.take(f)
-	check(g.mode == "fight" and g.fight_i == 1 and (f == "rest" or g.gear.has(f)), "  one taken, on to the next fight", f)
-	if Data.GEAR.has(f) and not Data.GEAR[f].boxes.is_empty():
-		var boxes: Array = Data.GEAR[f].boxes
-		check(g._entry(boxes[0]).has("id"), "  its boxes are on the card")
+	check(g.mode == "equip" and (f == "rest" or f == "die" or g.bag.has(f)), "  one taken: into the bag, then the equip screen", f)
+	await _equip_screen()
+	g.done_equipping()
+	check(g.mode == "fight" and g.fight_i == 1, "  DONE: on to the next fight")
 	g.fight_i = Data.RUN.size() - 1
 	g._start_fight()
 	g.enemy.hp = 1
@@ -234,7 +299,7 @@ func _finds_and_end() -> void:
 	g.hp = 1
 	g.fixed_d6 = [1, 2, 4, 5, 6]
 	g.roll()
-	g.tap_box("ruin")
-	g.tap_box("ruin")
+	g.tap_box("five")
+	g.tap_box("five")
 	await frames(2)
 	check(g.mode == "over" and not g.won, "your health gone: you fell")

@@ -7,64 +7,73 @@ extends RefCounted
 ## An "always" box is never crossed out: it's there every turn.
 ## needs: pair, two_pair, three, four, five (all the same), full (three + a
 ## pair), run2 / run3 / small / large (2, 3, 4, 5 in a row), low (every 1-3,
-## added), high (every 4-6, added), any (every d6, added), ones .. sixes
-## (every die showing that number, added), twenty (the d20 shows 20), d20
-## (the d20's number).
+## added), high (every 4 and up, added), any (every die, added), ones ..
+## sixes (every die showing that number, added), twenty (the d20 shows 20),
+## d20 (the d20's number). Every die counts toward a pattern, the d20 too.
 
-const BOXES := {
-	# your hands: always there
-	"strike": {"name": "Strike", "need": "pair", "effect": "damage", "mult": 1.0, "add": 0, "always": true},
-	"guard": {"name": "Guard", "need": "run2", "effect": "block", "mult": 1.0, "add": 0, "always": true},
-	"chance": {"name": "Chance", "need": "any", "effect": "damage", "mult": 0.5, "add": 0},
-	"ruin": {"name": "Ruin", "need": "five", "effect": "damage", "mult": 0.0, "add": 50},
-	"slash": {"name": "Slash", "need": "two_pair", "effect": "damage", "mult": 1.0, "add": 4},
-	"cleave": {"name": "Cleave", "need": "three", "effect": "damage", "mult": 1.0, "add": 6},
-	"thrust": {"name": "Thrust", "need": "small", "effect": "damage", "mult": 0.0, "add": 20},
-	"block": {"name": "Block", "need": "low", "effect": "block", "mult": 2.0, "add": 0},
-	"parry": {"name": "Parry", "need": "run3", "effect": "block", "mult": 1.0, "add": 4},
-	"wall": {"name": "Shield wall", "need": "full", "effect": "block", "mult": 0.0, "add": 24},
-	"smite": {"name": "Smite", "need": "twenty", "effect": "damage", "mult": 0.0, "add": 35},
-	"prayer": {"name": "Prayer", "need": "d20", "effect": "heal", "mult": 0.5, "add": 0},
-	# found on the way
-	"chop": {"name": "Chop", "need": "three", "effect": "damage", "mult": 2.0, "add": 0},
-	"hew": {"name": "Hew", "need": "four", "effect": "damage", "mult": 3.0, "add": 0},
-	"volley": {"name": "Volley", "need": "large", "effect": "damage", "mult": 0.0, "add": 35},
-	"aim": {"name": "Aimed shot", "need": "sixes", "effect": "damage", "mult": 2.0, "add": 0},
-	"brace": {"name": "Brace", "need": "pair", "effect": "block", "mult": 2.0, "add": 0},
-	"mend": {"name": "Mend", "need": "high", "effect": "heal", "mult": 0.5, "add": 0},
-	"flurry": {"name": "Flurry", "need": "run3", "effect": "damage", "mult": 1.0, "add": 5},
-	"stab": {"name": "Stab", "need": "ones", "effect": "damage", "mult": 6.0, "add": 0},
-	"crush": {"name": "Crush", "need": "full", "effect": "damage", "mult": 0.0, "add": 26},
-	"bash": {"name": "Bash", "need": "two_pair", "effect": "damage", "mult": 1.5, "add": 0},
+## The standard scorecard: one row per pattern, in this order, each with
+## what it does when nothing you carry changes it.
+const ROWS := ["pair", "run2", "two_pair", "three", "run3", "four", "full", "small", "large", "five", "any"]
+const STANDARD := {
+	"pair": {"name": "Strike", "need": "pair", "effect": "damage", "mult": 1.0, "add": 0, "always": true},
+	"run2": {"name": "Guard", "need": "run2", "effect": "block", "mult": 1.0, "add": 0, "always": true},
+	"two_pair": {"name": "Two blows", "need": "two_pair", "effect": "damage", "mult": 1.0, "add": 0},
+	"three": {"name": "Heavy blow", "need": "three", "effect": "damage", "mult": 1.0, "add": 4},
+	"run3": {"name": "Brace", "need": "run3", "effect": "block", "mult": 1.0, "add": 2},
+	"four": {"name": "Hammer", "need": "four", "effect": "damage", "mult": 2.0, "add": 0},
+	"full": {"name": "Second wind", "need": "full", "effect": "heal", "mult": 0.0, "add": 10},
+	"small": {"name": "Charge", "need": "small", "effect": "damage", "mult": 0.0, "add": 20},
+	"large": {"name": "Onslaught", "need": "large", "effect": "damage", "mult": 0.0, "add": 30},
+	"five": {"name": "Ruin", "need": "five", "effect": "damage", "mult": 0.0, "add": 50},
+	"any": {"name": "Chance", "need": "any", "effect": "damage", "mult": 0.5, "add": 0},
 }
 
-## What each pattern is called on the card, under the box's name.
+## Rows some special equipment adds to the card.
+const EXTRA := {
+	"smite": {"name": "Smite", "need": "twenty", "effect": "damage", "mult": 0.0, "add": 35},
+	"prayer": {"name": "Prayer", "need": "d20", "effect": "heal", "mult": 0.5, "add": 0},
+	"mend": {"name": "Mend", "need": "high", "effect": "heal", "mult": 0.5, "add": 0},
+}
+
+## What each pattern is called on the card.
 const NEED_TEXT := {
 	"pair": "PAIR", "two_pair": "TWO PAIRS", "three": "3 SAME", "four": "4 SAME", "five": "5 SAME",
 	"full": "FULL HOUSE", "run2": "2 IN A ROW", "run3": "3 IN A ROW", "small": "4 IN A ROW", "large": "5 IN A ROW",
-	"low": "1S 2S 3S", "high": "4S 5S 6S", "any": "ANYTHING",
+	"low": "1S 2S 3S", "high": "4S AND UP", "any": "ANYTHING",
 	"ones": "ONES", "twos": "TWOS", "threes": "THREES", "fours": "FOURS", "fives": "FIVES", "sixes": "SIXES",
 	"twenty": "D20 ON 20", "d20": "THE D20",
 }
 
-## Equipment: the boxes it puts on your card, and dice it adds.
+## Equipment. slot: hand (either hand), two (both hands), accessory.
+## rows: pattern -> the box it becomes (replacing the standard one).
+## adds: extra rows. dice: [from, to] - one of your dice with `from` sides
+## becomes a `to` (in the item's colour). add_die: a die of that many sides,
+## added (in the item's colour). rolls: extra rolls a turn.
+## The right hand's changes win over the left's.
 const GEAR := {
-	"hands": {"name": "Your hands", "boxes": ["strike", "guard", "chance", "ruin"]},
-	"sword": {"name": "Sword", "boxes": ["slash", "cleave", "thrust"]},
-	"shield": {"name": "Shield", "boxes": ["block", "parry", "wall"]},
-	"talisman": {"name": "Talisman", "boxes": ["smite", "prayer"], "d20": 1},
-	"axe": {"name": "Axe", "boxes": ["chop", "hew"]},
-	"bow": {"name": "Bow", "boxes": ["volley", "aim"]},
-	"helm": {"name": "Helm", "boxes": ["brace"]},
-	"herbs": {"name": "Herb pouch", "boxes": ["mend"]},
-	"daggers": {"name": "Daggers", "boxes": ["flurry", "stab"]},
-	"mace": {"name": "Mace", "boxes": ["crush", "bash"]},
-	"coin": {"name": "Lucky coin", "boxes": [], "rolls": 1},
-	"die": {"name": "Another die", "boxes": [], "d6": 1},
+	"sword": {"name": "Sword", "slot": "hand", "color": Color(0.55, 0.65, 0.85), "rows": {
+		"pair": {"name": "Slash", "mult": 1.0, "add": 3}, "three": {"name": "Cleave", "mult": 1.0, "add": 8}}},
+	"shield": {"name": "Shield", "slot": "hand", "color": Color(0.72, 0.52, 0.32), "rows": {
+		"run2": {"name": "Block", "mult": 2.0, "add": 0}, "full": {"name": "Shield wall", "effect": "block", "mult": 0.0, "add": 24}}},
+	"dagger": {"name": "Dagger", "slot": "hand", "color": Color(0.85, 0.35, 0.3), "dice": [6, 4], "rows": {
+		"run3": {"name": "Flurry", "effect": "damage", "mult": 1.0, "add": 6}, "small": {"name": "Backstab", "add": 26}}},
+	"mace": {"name": "Mace", "slot": "hand", "color": Color(0.6, 0.6, 0.62), "rows": {
+		"two_pair": {"name": "Bash", "mult": 1.5, "add": 0}, "four": {"name": "Smash", "mult": 3.0, "add": 0}}},
+	"greatsword": {"name": "Greatsword", "slot": "two", "color": Color(0.82, 0.82, 0.9), "rows": {
+		"pair": {"name": "Slash", "mult": 1.0, "add": 5}, "two_pair": {"name": "Sweep", "mult": 1.0, "add": 6},
+		"three": {"name": "Cleave", "mult": 1.0, "add": 10}, "four": {"name": "Execute", "mult": 3.0, "add": 0}}},
+	"bow": {"name": "Bow", "slot": "two", "color": Color(0.45, 0.7, 0.4), "dice": [6, 8], "rows": {
+		"run3": {"name": "Aimed shot", "effect": "damage", "mult": 1.0, "add": 4}, "small": {"name": "Volley", "add": 28},
+		"large": {"name": "Rain of arrows", "add": 40}}},
+	"talisman": {"name": "Talisman", "slot": "accessory", "color": Color(0.93, 0.72, 0.36), "add_die": 20, "adds": ["smite", "prayer"]},
+	"coin": {"name": "Lucky coin", "slot": "accessory", "color": Color(0.9, 0.8, 0.4), "rolls": 1},
+	"herbs": {"name": "Herb pouch", "slot": "accessory", "color": Color(0.5, 0.75, 0.45), "adds": ["mend"]},
 }
-const START_GEAR := ["hands", "sword", "shield", "talisman"]
-## What can turn up after a fight (gear you have already doesn't, except dice).
-const FINDS := ["axe", "bow", "helm", "herbs", "daggers", "mace", "coin", "die", "rest"]
+const SLOTS := ["left", "right", "accessory"]
+const START_GEAR := {"left": "shield", "right": "sword", "accessory": "talisman"}
+## What can turn up after a fight: equipment (into your bag, if you haven't
+## got it), another die (a d6 for the rest of the run), or a rest.
+const FINDS := ["dagger", "mace", "greatsword", "bow", "coin", "herbs", "die", "rest"]
 const REST_HEAL := 15  # the "rest" find
 
 const PLAYER := {"hp": 40, "d6": 5, "rolls": 3}

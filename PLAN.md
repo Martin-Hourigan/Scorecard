@@ -63,6 +63,34 @@ leather dice cup are pixel art lying on the table.
   faster spin (28-42), bouncier dice (0.5) and tray (0.45), less damping
   until 1.1 s; read where they lie by 1.7 s.
 
+## v0.4: equipment changes the card (Martin)
+- "equipment ... should be replacing the standard effects not adding more and
+  more options ... an equip screen Diablo style, two hand equipments just to
+  start with, two handed weapons will alter more results ... altered dice a
+  different colour depending on the equipment ... the D20 an accessory".
+  Then: "keep the code to add a new row ... that's more special equipment",
+  "equipment CAN alter dice but they don't have to ... some change a dice down
+  to a D4", "allow the D20 to go towards any other combo as well as its own",
+  "all the dice line up when you roll for the last time".
+- The card is now one standard row per pattern (data.gd ROWS / STANDARD):
+  pair (always), 2 in a row (always), two pairs, 3 same, 3 in a row, 4 same,
+  full house, 4 in a row, 5 in a row, 5 same, anything. Standard effects and
+  names are MY CALLS.
+- Slots: left hand, right hand, accessory. Items (MY CALLS): sword (pair ->
+  Slash, 3 same -> Cleave), shield (2 in a row -> Block, full house -> Shield
+  wall), dagger (a d6 becomes a red d4; 3 in a row -> Flurry, 4 in a row ->
+  Backstab), mace (two pairs -> Bash, 4 same -> Smash), greatsword (two hands:
+  pair, two pairs, 3 same, 4 same), bow (two hands: a d6 becomes a green d8;
+  3/4/5 in a row), talisman (accessory: a gold d20 + adds Smite, Prayer),
+  lucky coin (accessory: +1 roll), herb pouch (accessory: adds Mend).
+  The right hand's change wins if both hands change a row. Changed rows show
+  the item's colour on the card.
+- Every die counts toward any pattern (the d20 too; runs past 6 count).
+- Finds go into a bag; after each find the equip screen (tap a bag item,
+  then a slot; tap a slot to empty it); DONE starts the next fight.
+- The last throw of a turn: every die, kept ones too, lines up in one row,
+  lowest first, the d20 at the end.
+
 ## Open
 - Upgrading boxes and dice (better faces, loaded dice, d8s) - not built.
 - More than one card refresh rule? Enemies with dice of their own?

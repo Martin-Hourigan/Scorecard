@@ -56,7 +56,8 @@ var ink := Color.BLACK
 var body_material: StandardMaterial3D
 
 
-func setup(p_sides: int) -> void:
+## p_body: the die's colour (an item's), or none for the usual one.
+func setup(p_sides: int, p_body := Color(0, 0, 0, 0)) -> void:
 	sides = p_sides
 	var poly := Polyhedra.build(sides)
 	verts = poly.verts
@@ -65,8 +66,8 @@ func setup(p_sides: int) -> void:
 	face_values = poly.values
 	read_down = poly.read_down
 
-	var body: Color = BODY_COLORS[sides]
-	ink = Color(0.22, 0.15, 0.14) if sides in DARK_INK else Color(0.99, 0.96, 0.9)
+	var body: Color = p_body if p_body.a > 0.0 else BODY_COLORS[sides]
+	ink = Color(0.22, 0.15, 0.14) if body.get_luminance() > 0.55 else Color(0.99, 0.96, 0.9)
 	var cols := int(ceil(sqrt(faces.size())))
 	var rows := int(ceil(faces.size() / float(cols)))
 	var img := Image.create(cols * TILE, rows * TILE, false, Image.FORMAT_RGBA8)

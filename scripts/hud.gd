@@ -141,6 +141,8 @@ func tap(p: Vector2) -> void:
 			for s in slips():
 				if s[1].has_point(p):
 					game.take(s[0])
+		"equip":
+			_tap_equip(p)
 		"fight":
 			for r in rows():
 				if r[1].has_point(p):
@@ -182,6 +184,8 @@ func _draw() -> void:
 	_draw_you()
 	if game.mode == "reward":
 		_draw_finds()
+	elif game.mode == "equip":
+		_draw_equip()
 	elif game.mode == "over":
 		var c: Vector2 = game.L.tray.get_center()
 		_paper(Rect2(c.x - 72, c.y - 30, 144, 60))
@@ -207,6 +211,9 @@ func _draw_card() -> void:
 		var rc: Rect2 = r[1]
 		var y := rc.position.y
 		var name_col := Pal.INK if not e.used else Pal.PENCIL
+		if e.item != "" and not e.used:  # changed by something you hold: its colour
+			name_col = _ink_of(e.item)
+			draw_rect(Rect2(rc.position.x - 2, y + 1, 2, rc.size.y - 3), Data.GEAR[e.item].color)
 		_text(Vector2(rc.position.x + 2, y + 2), e.def.name, name_col)
 		_text(Vector2(rc.position.x + 2, y + 8), Data.NEED_TEXT[e.def.need], Pal.PENCIL)
 		draw_rect(Rect2(rc.position.x, rc.end.y - 1, rc.size.x, 1), Pal.RULE)
@@ -356,28 +363,146 @@ func _draw_you() -> void:
 			Pal.BONE if lit else leather.darkened(0.3))
 
 
+## An item's colour, dark enough to write with on paper.
+func _ink_of(item: String) -> Color:
+	return Data.GEAR[item].color.darkened(0.45)
+
+
+## What an item does, as lines: [text, colour]. short: for a narrow slip.
+func item_lines(item: String) -> Array:
+	var it: Dictionary = Data.GEAR[item]
+	var out := []
+	out.append([{"hand": "ONE HAND", "two": "TWO HANDS", "accessory": "ACCESSORY"}[it.slot], Pal.PENCIL])
+	for need in it.get("rows", {}):
+		out.append([Data.NEED_TEXT[need], Pal.PENCIL])
+		out.append(["  " + it.rows[need].name.to_upper(), _ink_of(item)])
+	if it.has("dice"):
+		out.append(["A D%d IS A D%d" % it.dice, _ink_of(item)])
+	if it.has("add_die"):
+		out.append(["+ A D%d" % it.add_die, _ink_of(item)])
+	for id in it.get("adds", []):
+		out.append([Data.NEED_TEXT[Data.EXTRA[id].need], Pal.PENCIL])
+		out.append(["  + " + Data.EXTRA[id].name.to_upper(), _ink_of(item)])
+	if it.has("rolls"):
+		out.append(["+%d ROLL" % it.rolls, _ink_of(item)])
+	return out
+
+
 func _draw_finds() -> void:
 	for s in slips():
 		var r: Rect2 = s[1]
 		_paper(r)
 		var f: String = s[0]
-		var name: String = "Rest" if f == "rest" else Data.GEAR[f].name
+		var name: String = {"rest": "Rest", "die": "A die"}.get(f, Data.GEAR[f].name if Data.GEAR.has(f) else f)
 		_text_mid(r.get_center().x, r.position.y + 5, name.to_upper(), Pal.INK)
 		draw_rect(Rect2(r.position.x + 4, r.position.y + 13, r.size.x - 8, 1), Pal.INK)
 		var y := r.position.y + 18
 		if f == "rest":
 			_text_mid(r.get_center().x, y, "HEAL %d" % Data.REST_HEAL, Pal.PENCIL)
 			continue
-		var g: Dictionary = Data.GEAR[f]
-		for id in g.boxes:
-			var b: Dictionary = Data.BOXES[id]
-			_text(Vector2(r.position.x + 4, y), b.name.to_upper(), Pal.INK)
-			_text(Vector2(r.position.x + 4, y + 7), Data.NEED_TEXT[b.need], Pal.PENCIL)
-			y += 17
-		if g.has("rolls"):
-			_text(Vector2(r.position.x + 4, y), "+1 ROLL", Pal.INK)
-		if g.has("d6"):
-			_text(Vector2(r.position.x + 4, y), "+1 DIE", Pal.INK)
+		if f == "die":
+			_text_mid(r.get_center().x, y, "+1 D6", Pal.PENCIL)
+			continue
+		draw_rect(Rect2(r.position.x + 4, r.position.y + 2, r.size.x - 8, 2), Data.GEAR[f].color)
+		for line in item_lines(f):
+			_text(Vector2(r.position.x + 3, y), line[0], line[1])
+			y += 7
+
+
+# ── The equip screen ───────────────────────────────────────────────────────────
+# A sheet over the table: your three slots (left hand, right hand, accessory),
+# the bag, what the picked item does, and DONE. Tap a bag item to pick it up,
+# then a slot to put it there; tap a filled slot (nothing picked) to put its
+# item back in the bag.
+
+func equip_rects() -> Dictionary:
+	var size: Vector2 = Vector2(game.L.size)
+	var sheet := Rect2(6, 6, size.x - 12, size.y - 12)
+	var out := {"sheet": sheet, "slots": {}, "bag": []}
+	var slot_w := 112.0 if not game.L.upright else floorf((sheet.size.x - 16) / 3.0)
+	var slot_h := 30.0
+	var i := 0
+	for s in Data.SLOTS:
+		if game.L.upright:
+			out.slots[s] = Rect2(sheet.position.x + 5 + i * (slot_w + 3), sheet.position.y + 22, slot_w, slot_h)
+		else:
+			out.slots[s] = Rect2(sheet.position.x + 6, sheet.position.y + 22 + i * (slot_h + 6), slot_w, slot_h)
+		i += 1
+	var bag_x := sheet.position.x + (6.0 if game.L.upright else 126.0)
+	var bag_y := sheet.position.y + (64.0 if game.L.upright else 22.0)
+	for k in game.bag.size():
+		out.bag.append([game.bag[k], Rect2(bag_x, bag_y + 10 + k * 13, 104, 12)])
+	if game.L.upright:
+		out.detail = Rect2(sheet.position.x + 112, bag_y, sheet.size.x - 118, 200)
+		out.done = Rect2(sheet.get_center().x - 30, sheet.end.y - 22, 60, 16)
+	else:
+		out.detail = Rect2(sheet.position.x + 236, sheet.position.y + 22, sheet.size.x - 242, 150)
+		out.done = Rect2(sheet.position.x + 6, sheet.end.y - 22, 112, 16)
+	return out
+
+
+func _tap_equip(p: Vector2) -> void:
+	var r := equip_rects()
+	if r.done.has_point(p):
+		game.done_equipping()
+		return
+	for b in r.bag:
+		if b[1].has_point(p):
+			game.picked = "" if game.picked == b[0] else b[0]
+			return
+	for s in r.slots:
+		if r.slots[s].has_point(p):
+			if game.picked != "":
+				if game.equip(game.picked, s):
+					game.picked = ""
+			else:
+				game.unequip(s)
+			return
+
+
+## What's shown in a slot: its item, or (left hand) the two-handed one.
+func _in_slot(s: String) -> String:
+	if s == "left" and game.gear.right != "" and Data.GEAR[game.gear.right].slot == "two":
+		return game.gear.right
+	return game.gear[s]
+
+
+func _draw_equip() -> void:
+	var r := equip_rects()
+	_paper(r.sheet)
+	_text(r.sheet.position + Vector2(6, 6), "EQUIPMENT", Pal.INK)
+	draw_rect(Rect2(r.sheet.position.x + 5, r.sheet.position.y + 14, r.sheet.size.x - 10, 1), Pal.INK)
+	var names := {"left": "LEFT HAND", "right": "RIGHT HAND", "accessory": "ACCESSORY"}
+	var shown: String = game.picked
+	for s in r.slots:
+		var rc: Rect2 = r.slots[s]
+		var item: String = _in_slot(s)
+		var fits: bool = game.picked != "" and ((Data.GEAR[game.picked].slot == "accessory") == (s == "accessory"))
+		draw_rect(rc, Pal.PAPER_DARK)
+		draw_rect(rc, Pal.RED if fits else Pal.INK, false, 1.0)
+		_text(rc.position + Vector2(3, 3), names[s], Pal.PENCIL)
+		if item != "":
+			draw_rect(Rect2(rc.position + Vector2(3, 12), Vector2(4, 4)), Data.GEAR[item].color)
+			_text(rc.position + Vector2(10, 12), Data.GEAR[item].name.to_upper(), Pal.INK)
+			if shown == "":
+				shown = item
+	_text(Vector2(r.bag.front()[1].position.x if not r.bag.is_empty() else r.slots.left.position.x, (r.bag.front()[1].position.y - 10) if not r.bag.is_empty() else r.slots.accessory.end.y + 6), "BAG" if not r.bag.is_empty() else "BAG: EMPTY", Pal.PENCIL)
+	for b in r.bag:
+		var rc: Rect2 = b[1]
+		if b[0] == game.picked:
+			draw_rect(rc, Color(Data.GEAR[b[0]].color, 0.35))
+		draw_rect(Rect2(rc.position + Vector2(2, 4), Vector2(4, 4)), Data.GEAR[b[0]].color)
+		_text(rc.position + Vector2(9, 4), Data.GEAR[b[0]].name.to_upper(), Pal.INK)
+	if shown != "":  # what it does
+		var y: float = r.detail.position.y
+		_text(Vector2(r.detail.position.x, y), Data.GEAR[shown].name.to_upper(), _ink_of(shown))
+		y += 9
+		for line in item_lines(shown):
+			_text(Vector2(r.detail.position.x, y), line[0], line[1])
+			y += 7
+	draw_rect(r.done, Pal.PAPER_DARK)
+	draw_rect(r.done, Pal.INK, false, 1.0)
+	_text_mid(r.done.get_center().x, r.done.position.y + 6, "DONE", Pal.INK)
 
 
 func _draw_menu() -> void:

@@ -1,12 +1,15 @@
 extends Node
 ## A run: fight after fight across the table. Your turn: roll the dice (up to
-## three times, keeping any you like on the shelf), then use one box on your
-## scorecard. A box needs a pattern on the dice (a pair, a full house, a 20 on
-## the d20...) and does its thing with them; used, it's crossed out - one
-## that doesn't fit can still be used, for nothing. When every box is crossed
-## out, the card is fresh again. Then the enemy does what it showed it would.
-## Your equipment writes the card; after each fight you take one of three
-## finds. The last fight is the boss.
+## three times, keeping any you like on the shelf; after the last throw they
+## all line up), then use one box on your scorecard. The card has a row for
+## each pattern (a pair, a full house, 4 in a row...); a box does its thing
+## with the dice that make it; used, it's crossed out - one that doesn't fit
+## can still be used, for nothing. When every box is crossed out, the card is
+## fresh again. Then the enemy does what it showed it would.
+## What you hold (left hand, right hand, an accessory) changes rows: a sword
+## makes the pair a Slash. Some change a die too, some add rows (the talisman
+## brings the d20 and its own rows). After each fight you take one of three
+## finds, then can change what you hold. The last fight is the boss.
 ## Held sideways or upright, the table is laid out to suit (scripts/layout.gd);
 ## the menu's ROTATION button picks: AUTO (follows the phone), PORTRAIT,
 ## LANDSCAPE.
@@ -34,7 +37,10 @@ var won := false
 var busy := false  # the enemy's turn is playing out
 
 # the run
-var gear: Array = []
+var gear := {}  # slot (left, right, accessory) -> item, or ""
+var bag: Array = []  # items you carry but don't hold
+var extra_d6 := 0  # d6s found on the way
+var picked := ""  # equip screen: the bag item picked up
 var hp := 0
 var max_hp := 0
 var fight_i := 0
@@ -86,7 +92,7 @@ func _ready() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Update.APK))
 	if OS.has_feature("mobile"):
 		_check_update()
-	table.set_dice(Data.PLAYER.d6, 1)
+	table.set_dice(Rules.dice_for(Data.START_GEAR, 0))  # on the table behind the menu
 	_dev_args.call_deferred()
 
 
@@ -105,15 +111,23 @@ func _dev_args() -> void:
 				new_run()
 				fight_i = int(v)
 				_start_fight()
-			"--gear":
-				gear = Array(v.split(","))
+			"--gear":  # left,right,accessory
+				var p := v.split(",")
+				gear = {"left": p[0], "right": p[1], "accessory": p[2] if p.size() > 2 else ""}
 				_start_fight()
+			"--equip":
+				new_run()
+				bag = ["dagger", "greatsword", "bow", "coin"]
+				mode = "equip"
 
 
 # ── The run ────────────────────────────────────────────────────────────────────
 
 func new_run() -> void:
 	gear = Data.START_GEAR.duplicate()
+	bag = []
+	extra_d6 = 0
+	picked = ""
 	max_hp = Data.PLAYER.hp
 	hp = max_hp
 	fight_i = 0
@@ -123,8 +137,9 @@ func new_run() -> void:
 
 func count_of(key: String) -> int:
 	var n := 0
-	for g in gear:
-		n += int(Data.GEAR[g].get(key, 0))
+	for s in gear:
+		if gear[s] != "":
+			n += int(Data.GEAR[gear[s]].get(key, 0))
 	return n
 
 
@@ -134,11 +149,12 @@ func _start_fight() -> void:
 	var def: Dictionary = Data.ENEMIES[kind]
 	enemy = {"kind": kind, "def": def, "hp": int(def.hp), "block": 0, "grow": 0, "move": 0}
 	card.clear()
-	for g in gear:
-		for id in Data.GEAR[g].boxes:
-			card.append({"id": id, "def": Data.BOXES[id], "used": false, "wrote": 0})
+	for e in Rules.card_for(gear):
+		e.used = false
+		e.wrote = 0
+		card.append(e)
 	block = 0
-	table.set_dice(Data.PLAYER.d6 + count_of("d6"), count_of("d20"))
+	table.set_dice(Rules.dice_for(gear, extra_d6))
 	_new_turn()
 
 
@@ -176,7 +192,7 @@ func roll() -> void:
 func _set_fixed() -> void:
 	var k := 0
 	for d in table.dice:
-		if d.sides == 6:
+		if d.sides != 20:
 			if not table.kept.has(d):
 				d.set_meta("fixed", fixed_d6[k % fixed_d6.size()])
 			k += 1
@@ -186,16 +202,18 @@ func _set_fixed() -> void:
 
 func _on_settled() -> void:
 	rolled = true
+	if rolls_left <= 0:  # the last throw: all of them in one line
+		table.final_line_up(fixed_d6.is_empty())
 
 
-func d6() -> Array:
+## Every die's number, the d20 too (it counts toward any pattern).
+func dice_values() -> Array:
 	if not fixed_d6.is_empty():
 		var out := []
 		for d in table.dice:
-			if d.sides == 6:
-				out.append(int(d.get_meta("fixed", 1)))
+			out.append(int(d.get_meta("fixed", 1)))
 		return out
-	return table.d6_values()
+	return table.values()
 
 
 func d20() -> int:
@@ -209,7 +227,7 @@ func d20() -> int:
 
 ## What a box would do now (-1: its pattern isn't on the dice).
 func preview(entry: Dictionary) -> int:
-	return Rules.amount(entry.def, d6(), d20())
+	return Rules.amount(entry.def, dice_values(), d20())
 
 
 func toggle_keep(d) -> void:
@@ -310,20 +328,69 @@ func _enemy_down() -> void:
 		won = true
 		return
 	mode = "reward"
-	var pool: Array = Data.FINDS.filter(func(f): return f == "die" or f == "rest" or not gear.has(f))
+	var owned: Array = bag + gear.values()
+	var pool: Array = Data.FINDS.filter(func(f): return f == "die" or f == "rest" or not owned.has(f))
 	pool.shuffle()
 	finds = pool.slice(0, 3)
 
 
+## A find taken: equipment into the bag, a die for the run, or a rest; then
+## the equip screen.
 func take(find: String) -> void:
 	if mode != "reward" or not find in finds:
 		return
-	if find == "rest":
-		hp = mini(max_hp, hp + Data.REST_HEAL)
-	else:
-		gear.append(find)
+	match find:
+		"rest":
+			hp = mini(max_hp, hp + Data.REST_HEAL)
+		"die":
+			extra_d6 += 1
+		_:
+			bag.append(find)
+	picked = ""
+	mode = "equip"
+
+
+## The equip screen done: on to the next fight.
+func done_equipping() -> void:
+	if mode != "equip":
+		return
 	fight_i += 1
 	_start_fight()
+
+
+## Put a bag item in a slot. A hand item in either hand, a two-handed one
+## takes both (whatever was in them goes back in the bag), an accessory in
+## the accessory slot. False if it can't go there.
+func equip(item: String, slot: String) -> bool:
+	if not bag.has(item):
+		return false
+	var it: Dictionary = Data.GEAR[item]
+	if (it.slot == "accessory") != (slot == "accessory"):
+		return false
+	bag.erase(item)
+	match it.slot:
+		"two":
+			for s in ["left", "right"]:
+				unequip(s)
+			gear.right = item
+		"hand":
+			if gear.right != "" and Data.GEAR[gear.right].slot == "two":
+				unequip("right")
+			unequip(slot)
+			gear[slot] = item
+		_:
+			unequip("accessory")
+			gear.accessory = item
+	return true
+
+
+## Take what's in a slot back into the bag (a two-handed item, from either hand).
+func unequip(slot: String) -> void:
+	if slot == "left" and gear.right != "" and Data.GEAR[gear.right].slot == "two":
+		slot = "right"
+	if gear[slot] != "":
+		bag.append(gear[slot])
+		gear[slot] = ""
 
 
 ## A number rising off the enemy's card or your health ("enemy" / "you").

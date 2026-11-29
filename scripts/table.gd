@@ -22,6 +22,7 @@ var state := "idle"  # idle, rolling, lining
 var _still := 0.0
 var _roll_t := 0.0
 var _seq := 0
+var order: Array = []  # die indices, in the order they sit along the row
 var TRAY := Rect2()  # where the dice roll (screen px), from the layout
 var SHELF := Rect2()  # where kept dice wait
 var _half := Vector2(192, 108)  # the middle of the screen
@@ -139,17 +140,19 @@ func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, visible_me
 	parent.add_child(body)
 
 
-## The dice for this fight: n d6 and m d20, lined up unrolled.
-func set_dice(n6: int, n20: int) -> void:
+## The dice for this fight: [[sides, colour or null], ...], lined up unrolled.
+func set_dice(spec: Array) -> void:
 	_seq += 1
 	for d in dice:
 		d.queue_free()
 	dice.clear()
 	kept.clear()
 	state = "idle"
-	for i in n6 + n20:
+	order.clear()
+	for i in spec.size():
 		var d := Die.new()
-		d.setup(6 if i < n6 else 20)
+		d.setup(spec[i][0], spec[i][1] if spec[i][1] != null else Color(0, 0, 0, 0))
+		order.append(i)
 		add_child(d)
 		d.hold()
 		dice.append(d)
@@ -160,17 +163,19 @@ func set_dice(n6: int, n20: int) -> void:
 ## Where die i sits: in a row across the tray, or on the shelf below it.
 ## How wide a die looks from above, lined up (screen px).
 func _width(d) -> float:
-	return 24.0 if d.sides == 6 else 2.0 * Polyhedra.RADIUS[d.sides] * 0.86 * PPU
+	return {4: 27.0, 6: 24.0, 8: 27.0}.get(d.sides, 2.0 * Polyhedra.RADIUS[d.sides] * 0.86 * PPU)
 
 
+## Die i's place: along the row (or the shelf), in `order`.
 func _slot(i: int, on_shelf: bool) -> Vector3:
 	var total := 0.0
 	for d in dice:
 		total += _width(d)
 	var squeeze := minf(1.0, (TRAY.size.x - 6.0) / total)  # more dice than fit: closer together
 	var x := TRAY.get_center().x - total * squeeze * 0.5
-	for k in i:
-		x += _width(dice[k]) * squeeze
+	var at := order.find(i)
+	for k in at:
+		x += _width(dice[order[k]]) * squeeze
 	x += _width(dice[i]) * squeeze * 0.5
 	var y := SHELF.get_center().y if on_shelf else TRAY.get_center().y + 10.0
 	var w := world(Vector2(x, y))
@@ -178,11 +183,10 @@ func _slot(i: int, on_shelf: bool) -> Vector3:
 	return w
 
 
-func d6_values() -> Array:
+func values() -> Array:
 	var out := []
 	for d in dice:
-		if d.sides == 6:
-			out.append(d.read_value())
+		out.append(d.read_value())
 	return out
 
 
@@ -212,7 +216,23 @@ func toggle_keep(d) -> void:
 
 func release_all() -> void:
 	kept.clear()
+	order.clear()
+	for i in dice.size():
+		order.append(i)
 	line_up(0.2)
+
+
+## After the last throw: every die (the kept ones too) in one row, lowest
+## number first, the d20 at the end.
+func final_line_up(animate := true) -> void:
+	kept.clear()
+	order.sort_custom(func(a, b):
+		var da = dice[a]
+		var db = dice[b]
+		if (da.sides == 20) != (db.sides == 20):
+			return db.sides == 20
+		return da.read_value() < db.read_value())
+	line_up(0.25 if animate else 0.0)
 
 
 ## Throw every die not kept: gathered above the near edge, then flung in.
