@@ -173,7 +173,7 @@ func setup(p_sides: int) -> void:
 
 	var phys := PhysicsMaterial.new()
 	phys.friction = 0.5
-	phys.bounce = 0.25
+	phys.bounce = 0.5  # lively: they spin and bounce about the tray
 	physics_material_override = phys
 	continuous_cd = true
 	mass = 1.0

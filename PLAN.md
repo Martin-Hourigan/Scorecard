@@ -59,6 +59,10 @@ leather dice cup are pixel art lying on the table.
 - The d20 is bigger and every die's texture is unfiltered, so its numbers
   read under the pixel filter.
 
+- Livelier throws (Martin: "spin and bounce a bit more"): thrown from higher,
+  faster spin (28-42), bouncier dice (0.5) and tray (0.45), less damping
+  until 1.1 s; read where they lie by 1.7 s.
+
 ## Open
 - Upgrading boxes and dice (better faces, loaded dice, d8s) - not built.
 - More than one card refresh rule? Enemies with dice of their own?

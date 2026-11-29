@@ -8,10 +8,10 @@ extends Node3D
 const PPU := 18.0  # screen pixels per world unit
 const SETTLE_TIME := 0.08
 const ROLL_TIMEOUT := 6.0
-const DAMP := [1.2, 3.0]  # linear, angular: tumbling freely
+const DAMP := [0.6, 0.8]  # linear, angular: tumbling freely
 const DAMP_LATE := [4.0, 8.0]  # after LATE s: brought to rest quicker
-const LATE := 0.7
-const CALL_IT := 1.2  # s: anything still creeping by now is read where it lies
+const LATE := 1.1
+const CALL_IT := 1.7  # s: anything still creeping by now is read where it lies
 
 signal settled
 
@@ -122,7 +122,7 @@ func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, visible_me
 	body.position = pos
 	var phys := PhysicsMaterial.new()
 	phys.friction = 0.6
-	phys.bounce = 0.3
+	phys.bounce = 0.45
 	body.physics_material_override = phys
 	var shape := BoxShape3D.new()
 	shape.size = size
@@ -230,7 +230,7 @@ func roll() -> bool:
 		var d = free[i]
 		d.hold()
 		var to := Transform3D(Basis.from_euler(Vector3(randf() * TAU, randf() * TAU, randf() * TAU)),
-			world(Vector2(TRAY.get_center().x + (i - (free.size() - 1) * 0.5) * 18.0, TRAY.end.y - 22.0)) + Vector3(0, 2.4, 0))
+			world(Vector2(TRAY.get_center().x + (i - (free.size() - 1) * 0.5) * 18.0, TRAY.end.y - 22.0)) + Vector3(0, 4.0, 0))  # thrown from higher up
 		tw.tween_property(d, "global_transform", to, 0.1)
 	await tw.finished
 	if my != _seq:
@@ -238,8 +238,8 @@ func roll() -> bool:
 	for d in free:
 		d.linear_damp = DAMP[0]
 		d.angular_damp = DAMP[1]
-		d.let_go(Vector3(randf_range(-3, 3), randf_range(1, 3), randf_range(-11, -7)),
-			Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(14, 24))
+		d.let_go(Vector3(randf_range(-4, 4), randf_range(3, 6), randf_range(-12, -8)),
+			Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf_range(28, 42))
 	return true
 
 
