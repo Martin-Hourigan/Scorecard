@@ -55,7 +55,7 @@ func menu_buttons() -> Dictionary:
 	var m := _mid()
 	return {
 		"start": Rect2(m.x - 40, m.y + 4, 80, 18),
-		"turn": Rect2(m.x - 40, m.y + 28, 80, 14),
+		"rotation": Rect2(m.x - 46, m.y + 28, 92, 14),
 		"update": Rect2(m.x - 50, m.y + 52, 100, 14),
 	}
 
@@ -66,8 +66,8 @@ func tap(p: Vector2) -> void:
 			var mb := menu_buttons()
 			if mb.start.has_point(p):
 				game.new_run()
-			elif mb.turn.has_point(p):
-				game.next_turn()
+			elif mb.rotation.has_point(p):
+				game.next_rotation()
 			elif mb.update.has_point(p):
 				game.update_tap()
 		"over":
@@ -323,7 +323,7 @@ func _draw_menu() -> void:
 	draw_rect(mb.start, Pal.PAPER_DARK)
 	draw_rect(mb.start, Pal.INK, false, 1.0)
 	_text_mid(mb.start.get_center().x, mb.start.position.y + 6, "NEW RUN", Pal.INK)
-	draw_rect(mb.turn, Pal.INK, false, 1.0)
-	_text_mid(mb.turn.get_center().x, mb.turn.position.y + 4, "TURN: " + game.turn.to_upper(), Pal.INK)
+	draw_rect(mb.rotation, Pal.INK, false, 1.0)
+	_text_mid(mb.rotation.get_center().x, mb.rotation.position.y + 4, "ROTATION: " + game.rotation.to_upper(), Pal.INK)
 	_text_mid(mb.update.get_center().x, mb.update.position.y + 4, game.update_label(), Pal.PENCIL)
 	_text(Vector2(r.position.x + 4, r.end.y - 9), "V" + game.Update.current(), Pal.PENCIL)

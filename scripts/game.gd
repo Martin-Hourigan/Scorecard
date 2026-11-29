@@ -8,7 +8,8 @@ extends Node
 ## Your equipment writes the card; after each fight you take one of three
 ## finds. The last fight is the boss.
 ## Held sideways or upright, the table is laid out to suit (scripts/layout.gd);
-## the menu's TURN button picks: AUTO (follows the phone), SIDEWAYS, UPRIGHT.
+## the menu's ROTATION button picks: AUTO (follows the phone), PORTRAIT,
+## LANDSCAPE.
 
 const Data = preload("res://scripts/data.gd")
 const Rules = preload("res://scripts/rules.gd")
@@ -18,7 +19,7 @@ const Update = preload("res://scripts/update.gd")
 const Pal = preload("res://scripts/pal.gd")
 const Layout = preload("res://scripts/layout.gd")
 
-const TURNS := ["auto", "sideways", "upright"]
+const ROTATIONS := ["auto", "portrait", "landscape"]
 const SETTINGS := "user://settings.cfg"
 
 const ENEMY_BEAT := 0.6  # pause before the enemy acts
@@ -26,7 +27,7 @@ const ENEMY_BEAT := 0.6  # pause before the enemy acts
 var table
 var hud
 var L := {}  # the layout in use
-var turn := "auto"  # the TURN setting
+var rotation := "auto"  # the ROTATION setting
 var follow_screen := true  # lay out to the screen's shape (tests turn it off)
 var mode := "menu"  # menu, fight, reward, over
 var won := false
@@ -360,29 +361,31 @@ func set_layout(upright: bool) -> void:
 	table.set_layout(L)
 
 
-## The TURN button: AUTO, SIDEWAYS, UPRIGHT in turn; kept for next time.
-func next_turn() -> void:
-	turn = TURNS[(TURNS.find(turn) + 1) % TURNS.size()]
-	_apply_turn()
+## The ROTATION button: AUTO, PORTRAIT, LANDSCAPE in turn; kept for next time.
+func next_rotation() -> void:
+	rotation = ROTATIONS[(ROTATIONS.find(rotation) + 1) % ROTATIONS.size()]
+	_apply_rotation()
 	var cf := ConfigFile.new()
-	cf.set_value("screen", "turn", turn)
+	cf.set_value("screen", "rotation", rotation)
 	cf.save(SETTINGS)
 
 
 func _load_settings() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS) == OK:
-		turn = str(cf.get_value("screen", "turn", "auto"))
-	_apply_turn()
+		rotation = str(cf.get_value("screen", "rotation", "auto"))
+	if not rotation in ROTATIONS:
+		rotation = "auto"
+	_apply_rotation()
 
 
-func _apply_turn() -> void:
-	match turn:
+func _apply_rotation() -> void:
+	match rotation:
 		"auto":
 			DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR)
-		"sideways":
+		"landscape":
 			DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
-		"upright":
+		"portrait":
 			DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_PORTRAIT)
 
 

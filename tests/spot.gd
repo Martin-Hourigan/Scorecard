@@ -166,11 +166,11 @@ func _upright() -> void:
 	for d in g.table.dice:
 		in_tray = in_tray and g.L.tray.grow(4).has_point(g.table.screen(d.global_position))
 	check(in_tray and Vector2(root.content_scale_size) == Vector2(384, 216), "  sideways again, the dice in the tray")
-	var before: String = g.turn
-	g.next_turn()
-	check(g.turn != before, "the TURN button: %s -> %s" % [before, g.turn])
-	while g.turn != "auto":
-		g.next_turn()
+	var before: String = g.rotation
+	g.next_rotation()
+	check(g.rotation != before, "the ROTATION button: %s -> %s" % [before, g.rotation])
+	while g.rotation != "auto":
+		g.next_rotation()
 
 
 func _finds_and_end() -> void:

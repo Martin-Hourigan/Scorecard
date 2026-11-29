@@ -41,7 +41,7 @@ leather dice cup are pixel art lying on the table.
   Upright the screen is 216x384: enemy, token, health and cup across the top,
   tray and shelf in the middle, the scorecard in two columns along the bottom
   (scripts/layout.gd). Turning mid-throw reads the dice where they are.
-- Menu TURN button: AUTO (default, follows the phone) / SIDEWAYS / UPRIGHT,
+- Menu ROTATION button (Martin named it): AUTO (default) / PORTRAIT / LANDSCAPE,
   saved in user://settings.cfg.
 
 ## Open
