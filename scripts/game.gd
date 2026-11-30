@@ -130,6 +130,8 @@ func _dev_args() -> void:
 			"--boss":
 				new_run()
 				_start_fight(Data.BOSS)
+			"--selected":  # a box picked on the card (to see who it'd hit)
+				selected = v
 			"--look":
 				look = float(v)
 				look_to = look

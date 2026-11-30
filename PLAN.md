@@ -194,6 +194,11 @@ heavy dice on velvet")
   colours (instead of the pattern's name); a box picked (first tap) makes
   those dice hop up the tray, tinted gold.
 
+- Targeting made plainer (Martin: "add in targeting enemies if that's not in
+  already" - it was): a red pointer at the picked enemy's plate, and with a
+  damage box picked on the card, everyone it would hit pulses red (plates
+  and standees).
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

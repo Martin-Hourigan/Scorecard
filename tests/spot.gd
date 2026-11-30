@@ -604,6 +604,15 @@ func _enemies() -> void:
 	check(g.table.lifted.size() == 2 and pair_dice.all(func(i): return g.table.lifted.has(g.table.dice[i])), "  its two dice hop up in the tray")
 	g.tap_box("run2")
 	check(g.table.lifted.size() == 2 and not g.table.lifted.has(g.table.dice[pair_dice[0]]) or g.box_dice(g._entry("run2")).has(pair_dice[0]), "  another box picked: its dice instead")
+	g.selected = ""
+	g.pick_target(0)
+	g.selected = "large"
+	check(g.hud.will_hit() == g.reachable_enemies(), "a front-row box picked: every enemy it would hit lights up", str(g.hud.will_hit()))
+	g.selected = "pair"
+	check(g.hud.will_hit() == [0], "  a single-target box: just the picked one")
+	g.selected = "run2"
+	check(g.hud.will_hit().is_empty(), "  a block: nobody")
+	g.selected = ""
 	g.look = 0.0
 	g.look_to = 0.0
 

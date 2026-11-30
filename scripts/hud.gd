@@ -1047,6 +1047,9 @@ func _draw_standee(i: int) -> void:
 	draw_rect(Rect2(r.position.x + 4, r.end.y - 8, roundf((r.size.x - 8) * frac), 3), Pal.RED)
 	if picked:
 		draw_rect(r.grow(1), Pal.RED, false, 1.0)
+	if i in will_hit():  # the box picked on the card would hit it: a pulsing red frame
+		var a := 0.45 + 0.45 * sin(Time.get_ticks_msec() / 110.0)
+		draw_rect(r.grow(3), Color(Pal.RED, a), false, 2.0)
 	if game.mode == "fight":
 		_intent_token(Vector2(r.end.x - 4, r.position.y + 2), i, 9.0)
 
@@ -1086,6 +1089,10 @@ func _draw_plate(i: int) -> void:
 	_paper(r, Pal.PAPER if reach else Pal.PAPER_DARK)
 	if picked:
 		draw_rect(r.grow(1), Pal.RED, false, 1.0)
+		_pick_mark(Vector2(r.position.x - 4, r.get_center().y))
+	if i in will_hit():
+		var a := 0.45 + 0.45 * sin(Time.get_ticks_msec() / 110.0)
+		draw_rect(r.grow(2), Color(Pal.RED, a), false, 1.0)
 	if game.mode == "fight":
 		var m: Array = game.intent(i)
 		var n: int = m[1] + (e.grow if m[0] == "attack" else 0)
@@ -1107,3 +1114,20 @@ func _draw_plate(i: int) -> void:
 	draw_rect(Rect2(r.position.x + 20, r.position.y + 5, roundf(20 * frac), 3), Pal.RED)
 	if e.block > 0:
 		draw_rect(Rect2(r.position.x + 20, r.position.y + 9, 3, 2), Color(0.3, 0.45, 0.65))
+
+
+## Who the box picked on the card would hit (none if it isn't a damage box).
+func will_hit() -> Array:
+	if game.mode != "fight" or game.selected == "":
+		return []
+	var e: Dictionary = game._entry(game.selected)
+	if e.is_empty() or e.def.effect != "damage":
+		return []
+	return game.targets_for(e.def)
+
+
+## A little red pointer at the picked enemy's plate.
+func _pick_mark(tip: Vector2) -> void:
+	tip = tip.round()
+	for k in 3:
+		draw_rect(Rect2(tip + Vector2(-3 + k, -k), Vector2(1, k * 2 + 1)), Pal.RED)
