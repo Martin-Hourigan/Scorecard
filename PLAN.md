@@ -231,6 +231,15 @@ heavy dice on velvet")
   die (d4, d8, d20...) shows its number big on top (Martin: "make the number
   on the top appear larger when it's stopped").
 
+- Rolling after using a box (Martin: "you could roll 6, a 2, a 2, 3 other
+  numbers. You want to keep the 6. You use the 2 as a pair ... then you can
+  roll the other 3"): spent dice and kept dice stay; the rest can be rolled
+  while you have rolls. The turn ends by itself only when every die is used,
+  or nothing more can be made and no rolls are left.
+- Dice numbers hard to read: smoothing (mid tones) tried - it smears the
+  d20's small side numbers; kept the sharp sampling. The top number is shown
+  big once the dice stop.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

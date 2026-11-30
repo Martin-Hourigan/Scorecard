@@ -284,16 +284,21 @@ func final_line_up(animate := true) -> void:
 	line_up(0.25 if animate else 0.0)
 
 
-## Throw every die not kept: gathered above the near edge, then flung in.
+## The dice a throw takes: not kept on the shelf, not spent this turn.
+func rollable() -> Array:
+	return dice.filter(func(d): return not kept.has(d) and not spent.has(d))
+
+
+## Throw every die not kept (or spent): gathered above the near edge, then flung in.
 func roll() -> bool:
-	if state != "idle" or kept.size() == dice.size():
+	if state != "idle" or rollable().is_empty():
 		return false
 	_seq += 1
 	var my := _seq
 	state = "rolling"
 	_still = 0.0
 	_roll_t = 0.0
-	var free: Array = dice.filter(func(d): return not kept.has(d))
+	var free: Array = rollable()
 	for i in mini(4, free.size()):  # scooped up: a rattle
 		get_tree().create_timer(i * 0.03).timeout.connect(sfx.play.bind("die", 0.2 + randf() * 0.15))
 	var tw := create_tween().set_parallel(true)
@@ -317,7 +322,7 @@ func roll() -> bool:
 func _physics_process(delta: float) -> void:
 	if state != "rolling":
 		return
-	var free: Array = dice.filter(func(d): return not kept.has(d))
+	var free: Array = rollable()
 	if free.is_empty() or free[0].freeze:
 		return
 	_roll_t += delta

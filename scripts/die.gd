@@ -36,6 +36,11 @@ const V_STEPS := 12  # terraces approximating the V; each is ~0.006 deep
 const V_HALF_WIDTH := 0.075  # how far a stroke's walls slope in, x number height
 const NUMBER_SCALE := {6: 1.15, 8: 1.35, 10: 1.15, 12: 0.95, 20: 1.4}
 
+## How the face texture is sampled: nearest, no mipmaps. (Smoothed or mipped
+## - tried, --smooth-dice - the in-between shades smear the d20's small
+## numbers into smudges; nearest keeps them blocky but readable.)
+static var FILTER := BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
 ## Carved meshes per die type, made once by bake_carved().
 static var carved_meshes := {}
 ## Chamfered / worn meshes per die type, built on first use (every die of a
@@ -160,7 +165,7 @@ func setup(p_sides: int, p_body := Color(0, 0, 0, 0)) -> void:
 			edge_meshes[sides] = _chamfered_mesh(atlas_size) if EDGES == "chamfer" else _weathered_mesh(atlas_size)
 		mesh_inst.mesh = edge_meshes[sides]
 	body_material = PixelTex.material(PixelTex.texture(img))
-	body_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST  # no mipmaps: pips and numbers stay sharp at the low resolution
+	body_material.texture_filter = FILTER
 	if carved_meshes.has(sides):
 		mesh_inst.mesh = carved_meshes[sides]  # surfaces carry body + ink materials
 	else:

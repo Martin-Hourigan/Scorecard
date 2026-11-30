@@ -142,13 +142,30 @@ func _turns() -> void:
 	g.tap_box("pair")
 	check(rat.hp == 99 - 13, "  again: used - the fighter's Strike, the sword's +3, on two 5s: 13", str(99 - rat.hp))
 	check(not g._entry("pair").used and g.spent.size() == 2, "  the pair is always there; its two dice are spent")
-	check(not g.can_roll() and g.mode == "fight" and not g.busy, "  no more rolling, but the turn goes on")
+	check(g.can_roll() and g.mode == "fight" and not g.busy, "  the turn goes on, and the dice left can still be rolled")
 	g.tap_box("run2")
 	g.tap_box("run2")
 	check(g.block == 10 and g.spent.size() == 4, "  with the dice left (2, 1, 3, the d20's 7): the shield's Block on 2 and 3, twice: 10", str(g.block))
 	g.end_turn()
 	check(g.mode == "fight" and g.rolls_left == Data.PLAYER.rolls and not g.rolled, "  END TURN: the rat bites, a new turn")
 	check(g.hp == Data.PLAYER.hp, "  the block soaked the bite", str(g.hp))
+	# Martin's: a 6, two 2s, three others - keep the 6, use the 2s as a pair, roll the other three
+	g.fixed_d6 = [6, 2, 2, 1, 4]
+	g.fixed_d20 = 9
+	g.roll()
+	var six = g.table.dice[0]
+	g.toggle_keep(six)
+	g.tap_box("pair")
+	g.tap_box("pair")
+	var twos: Array = g.spent.duplicate()
+	check(twos.size() == 2 and twos.all(func(i): return g._value(i) == 2), "a 6, two 2s, three others: the 2s used as a pair")
+	g.fixed_d6 = [5, 5, 5, 5, 5]
+	g.fixed_d20 = 5
+	g.roll()
+	check(g._value(0) == 6 and twos.all(func(i): return g._value(i) == 2), "  the rest rolled again: the kept 6 and the spent 2s stay as they were")
+	check(g._value(3) == 5 and g._value(4) == 5 and g._value(5) == 5, "  the other three (and the d20) come up new")
+	check(g.box_dice(g._entry("three")).size() == 3, "  ...and three 5s make 3 of a kind with what's left")
+	g.end_turn()
 	# three 3s and two 2s: three of a kind AND a pair, or two pairs
 	g.fixed_d6 = [3, 3, 3, 2, 2]
 	g.roll()

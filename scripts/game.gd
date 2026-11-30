@@ -60,7 +60,7 @@ var shop: Array = []  # [what, price, sold]
 # the fight
 var enemies: Array = []  # 6 places (0-2 front, 3-5 back): {kind, def, hp, block, grow, move, shake} or null
 var target := -1  # the enemy picked
-var acted := false  # a box used this turn (no more rolling)
+var acted := false  # a box used this turn
 var spent: Array = []  # dice used this turn (indices)
 var look := 0.0  # how far you look up from the table at the enemies (0 the table, 1 them)
 var look_to := 0.0
@@ -95,6 +95,9 @@ var download: HTTPRequest
 
 
 func _ready() -> void:
+	var args := OS.get_cmdline_args()
+	if args.has("--smooth-dice"):  # dev: the dice textures smoothed, to compare
+		Die.FILTER = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_load_settings()
 	L = Layout.get_layout(_upright_now())
 	get_tree().root.content_scale_size = L.size
@@ -400,14 +403,15 @@ func intent(i: int) -> Array:
 
 
 # ── Your turn ──────────────────────────────────────────────────────────────────
-# Roll (up to three times, keeping dice on the shelf), then use boxes: each
-# takes the dice that make it (they go to the shelf, spent), so with the rest
-# you can use another - 3 3s and 2 2s: three of a kind AND a pair, or two
-# pairs. Once you've used a box, no more rolling. Tap the cup to end the turn
-# (it ends by itself when nothing more can be made).
+# Roll (up to three times a turn, keeping dice on the shelf) and use boxes,
+# in any order: a box takes the dice that make it (they go to the shelf,
+# spent), so with the rest you can use another - 3 3s and 2 2s: three of a
+# kind AND a pair - or roll the rest again (keep a 6, use the 2s as a pair,
+# roll the other three for more 6s). END TURN ends it (it ends by itself when
+# every die is used, or nothing more can be made and there are no rolls left).
 
 func can_roll() -> bool:
-	return mode == "fight" and not busy and not acted and rolls_left > 0 and table.state == "idle" and table.kept.size() < table.dice.size()
+	return mode == "fight" and not busy and rolls_left > 0 and table.state == "idle" and not table.rollable().is_empty()
 
 
 ## The cup tapped: roll (if you can).
@@ -435,12 +439,13 @@ func roll() -> void:
 
 func _set_fixed() -> void:
 	var k := 0
+	var rolling: Array = table.rollable()
 	for d in table.dice:
 		if d.sides != 20:
-			if not table.kept.has(d):
+			if d in rolling:
 				d.set_meta("fixed", fixed_d6[k % fixed_d6.size()])
 			k += 1
-		elif not table.kept.has(d):
+		elif d in rolling:
 			d.set_meta("fixed", fixed_d20)
 
 
@@ -495,7 +500,7 @@ func preview(entry: Dictionary) -> int:
 
 
 func toggle_keep(d) -> void:
-	if mode == "fight" and rolled and not acted and rolls_left > 0 and not busy:
+	if mode == "fight" and rolled and rolls_left > 0 and not busy and not table.spent.has(d):
 		table.toggle_keep(d)
 
 
@@ -580,7 +585,8 @@ func use_box(id: String) -> void:
 		_enemy_down()
 		return
 	_auto_target()
-	if free_dice().is_empty() or not card.any(func(x): return not x.used and preview(x) >= 0):  # nothing more to make
+	var stuck: bool = not card.any(func(x): return not x.used and preview(x) >= 0) and not can_roll()
+	if free_dice().is_empty() or stuck:  # every die used, or nothing more to make and no rolls left
 		end_turn()
 
 
