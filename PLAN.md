@@ -185,6 +185,15 @@ heavy dice on velvet")
   ends the turn; it ends by itself when nothing more can be made. Boxes
   whose pattern isn't there can't be used (no crossing out for nothing).
 
+## The card everywhere, its dice shown (Martin)
+- "the score card available wherever you are looking on the screen": it
+  stays put when you look up (sideways the enemies stand to its right:
+  layout stage_x; upright the sheet stays at the bottom).
+- "the dice that will be used for the abilities shown on the card": once
+  rolled, each row that fits shows the dice it would use, small, in their
+  colours (instead of the pattern's name); a box picked (first tap) makes
+  those dice hop up the tray, tinted gold.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

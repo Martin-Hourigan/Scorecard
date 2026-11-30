@@ -338,6 +338,7 @@ func _new_turn() -> void:
 	acted = false
 	spent.clear()
 	selected = ""
+	table.highlight([])
 	block = 0
 	_gamble_done = false
 	table.release_all()
@@ -416,6 +417,7 @@ func roll() -> void:
 		return
 	rolls_left -= 1
 	selected = ""
+	table.highlight([])
 	if not fixed_d6.is_empty():  # tests: no physics
 		_set_fixed()
 		_on_settled()
@@ -499,8 +501,16 @@ func tap_box(id: String) -> void:
 		return
 	if selected != id:
 		selected = id
+		table.highlight(box_dice(entry))  # the dice it would use hop up
 		return
 	use_box(id)
+
+
+## The dice a box would use now (indices), or none if its pattern isn't there.
+func box_dice(entry: Dictionary) -> Array:
+	if entry.is_empty() or entry.used or preview(entry) < 0:
+		return []
+	return _dice_for(Rules.used(entry.def.need, dice_values(), d20()), entry.def.need)
 
 
 func _entry(id: String) -> Dictionary:
@@ -536,6 +546,7 @@ func use_box(id: String) -> void:
 	e.used = not e.def.get("always", false)  # an always box stays, ready to use again
 	e.wrote = n
 	selected = ""
+	table.highlight([])
 	sheet_to = 0.0
 	acted = true
 	if n > 0:

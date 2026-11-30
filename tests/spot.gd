@@ -585,6 +585,27 @@ func _enemies() -> void:
 	g.hud._input(_touch(p, true))
 	g.hud._input(_touch(p, false))
 	check(g.target == 0 and g.look == 0.0, "  looking down at the table: its plate along the top picks it too")
+	# the card stays put, looking up or down; it shows the dice each row would use
+	g.end_turn()
+	g.fixed_d6 = [4, 4, 1, 2, 6]
+	g.fixed_d20 = 9
+	g.roll()
+	var down: Rect2 = g.hud.card_rect()
+	g.look = 1.0
+	g.look_to = 1.0
+	await frames(2)
+	check(g.hud.card_rect() == down and g.hud.shift() > 0, "looking up: the scorecard stays where it is")
+	var pair_dice: Array = g.box_dice(g._entry("pair"))
+	check(pair_dice.size() == 2 and pair_dice.all(func(i): return g._value(i) == 4), "  a row knows the dice it would use (the pair: the two 4s)", str(pair_dice))
+	var row: Rect2 = g.hud.rows()[0][1]
+	g.hud._input(_touch(row.get_center(), true))
+	g.hud._input(_touch(row.get_center(), false))
+	check(g.selected == "pair", "  tapped where it is, while looking up: picked")
+	check(g.table.lifted.size() == 2 and pair_dice.all(func(i): return g.table.lifted.has(g.table.dice[i])), "  its two dice hop up in the tray")
+	g.tap_box("run2")
+	check(g.table.lifted.size() == 2 and not g.table.lifted.has(g.table.dice[pair_dice[0]]) or g.box_dice(g._entry("run2")).has(pair_dice[0]), "  another box picked: its dice instead")
+	g.look = 0.0
+	g.look_to = 0.0
 
 
 func _touch(p: Vector2, down: bool) -> InputEventScreenTouch:

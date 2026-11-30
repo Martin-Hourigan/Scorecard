@@ -22,6 +22,7 @@ var sfx  # the dice sounds
 var dice: Array = []  # Die nodes, d6s first then the d20
 var kept := {}  # die -> true while kept on the shelf
 var spent := {}  # die -> true once used this turn (on the shelf, dimmed)
+var lifted := {}  # die -> true: the box picked on the card would use it (it hops up, tinted)
 var state := "idle"  # idle, rolling, lining
 var _still := 0.0
 var _roll_t := 0.0
@@ -192,6 +193,8 @@ func _slot(i: int, on_shelf: bool) -> Vector3:
 	var y := SHELF.get_center().y if on_shelf else TRAY.get_center().y + 10.0
 	var w := world(Vector2(x, y))
 	w.y = dice[i].rest_height() if i < dice.size() else 1.0
+	if i < dice.size() and lifted.has(dice[i]) and not on_shelf:
+		w.z -= 0.45  # hopped up the table a little
 	return w
 
 
@@ -230,6 +233,20 @@ func toggle_keep(d) -> void:
 func set_look(shift: float) -> void:
 	if camera != null:
 		camera.position.z = -shift / PPU
+
+
+## The dice a picked box would use: up a little and tinted gold; the rest back.
+func highlight(indices: Array) -> void:
+	var was := lifted.duplicate()
+	lifted.clear()
+	for i in indices:
+		if i >= 0 and i < dice.size():
+			lifted[dice[i]] = true
+	for d in dice:
+		if not spent.has(d):
+			d.set_glow(lifted.has(d))
+	if was != lifted:
+		line_up(0.12)
 
 
 ## Dice used this turn: to the shelf, dimmed.

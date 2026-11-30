@@ -67,6 +67,7 @@ func setup(p_sides: int, p_body := Color(0, 0, 0, 0)) -> void:
 	read_down = poly.read_down
 
 	var body: Color = p_body if p_body.a > 0.0 else BODY_COLORS[sides]
+	set_meta("body", body)
 	ink = Color(0.22, 0.15, 0.14) if body.get_luminance() > 0.55 else Color(0.99, 0.96, 0.9)
 	var cols := int(ceil(sqrt(faces.size())))
 	var rows := int(ceil(faces.size() / float(cols)))
@@ -655,6 +656,11 @@ func alignment() -> float:
 ## Spent (used this turn): darkened.
 func set_dim(on: bool) -> void:
 	body_material.albedo_color = Color(0.45, 0.45, 0.45) if on else Color.WHITE
+
+
+## Picked to be used: tinted gold.
+func set_glow(on: bool) -> void:
+	body_material.albedo_color = Color(1.0, 0.88, 0.45) if on else Color.WHITE
 
 
 ## How high its middle sits when it lies on a face.

@@ -46,22 +46,26 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var local: Vector2 = e.position - Vector2(0, shift())
 		if e.pressed:
-			if _on_table_view() and e.position.y < stage_bottom():
+			if game.mode == "fight" and not game.L.get("sheet", false) and card_rect().has_point(e.position):
+				for r in rows():  # the card (sideways), where it is on screen
+					if r[1].has_point(e.position):
+						game.tap_box(r[0])
+			elif _on_sheet(e.position):
+				_sheet_id = e.index
+				_sheet_from = e.position
+				_sheet_start = game.sheet
+				_sheet_moved = false
+			elif _on_table_view() and e.position.y < stage_bottom():
 				_look_id = e.index
 				_look_from = e.position
 				_look_start = game.look
 				_look_moved = false
-			elif _on_sheet(local):
-				_sheet_id = e.index
-				_sheet_from = local
-				_sheet_start = game.sheet
-				_sheet_moved = false
 			else:
 				tap(local)
 		elif e.index == _look_id:
 			_look_release(e.position)
 		elif e.index == _sheet_id:
-			_sheet_release(local)
+			_sheet_release(e.position)
 		get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag and e.index == _look_id:
 		if _look_from.distance_to(e.position) > 4.0:
@@ -72,12 +76,11 @@ func _input(e: InputEvent) -> void:
 			game.look = clampf(_look_start + (e.position.y - _look_from.y) / travel, 0.0, 1.0)
 		get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag and e.index == _sheet_id:
-		var local: Vector2 = e.position - Vector2(0, shift())
-		if _sheet_from.distance_to(local) > 4.0:
+		if _sheet_from.distance_to(e.position) > 4.0:
 			_sheet_moved = true
 			game.sheet_held = true
 		if _sheet_moved:
-			game.sheet = clampf(_sheet_start + (_sheet_from.y - local.y) / maxf(1.0, _sheet_travel()), 0.0, 1.0)
+			game.sheet = clampf(_sheet_start + (_sheet_from.y - e.position.y) / maxf(1.0, _sheet_travel()), 0.0, 1.0)
 		get_viewport().set_input_as_handled()
 
 
@@ -202,10 +205,6 @@ func tap(p: Vector2) -> void:
 		"rest":
 			_tap_rest(p)
 		"fight":
-			for r in rows():
-				if r[1].has_point(p):
-					game.tap_box(r[0])
-					return
 			var d = game.table.die_at(p)
 			if d != null:
 				game.toggle_keep(d)
@@ -256,7 +255,6 @@ func _draw() -> void:
 		return
 	var sh := shift()
 	draw_set_transform(Vector2(0, sh))  # everything on the table, slid down
-	_draw_card()
 	_draw_you()
 	if game.mode == "reward":
 		_draw_finds()
@@ -269,6 +267,7 @@ func _draw() -> void:
 		_text_mid(c.x, c.y + 18, "TAP", Pal.PENCIL)
 	draw_set_transform(Vector2.ZERO)
 	_draw_stage()
+	_draw_card()  # held where it is, whichever way you look
 	_draw_popups()
 
 
@@ -296,7 +295,13 @@ func _draw_card() -> void:
 			name_col = _ink_of(e.item)
 			draw_rect(Rect2(rc.position.x - 2, y + 1, 2, rc.size.y - 3), Data.GEAR[e.item].color)
 		_text(Vector2(rc.position.x + 2, y + 2), e.def.name, name_col)
-		_text(Vector2(rc.position.x + 2, y + 8), Data.NEED_TEXT[e.def.need], Pal.PENCIL)
+		var use: Array = game.box_dice(e) if rolled else []
+		if use.is_empty():
+			_text(Vector2(rc.position.x + 2, y + 8), Data.NEED_TEXT[e.def.need], Pal.PENCIL)
+		else:  # the dice it would use, small
+			var x := rc.position.x + 2
+			for i in use:
+				x += _mini_die(Vector2(x, y + 8), game.table.dice[i], game._value(i)) + 1
 		draw_rect(Rect2(rc.position.x, rc.end.y - 1, rc.size.x, 1), Pal.RULE)
 		if e.def.get("always", false):  # a ring by the name: always there
 			draw_arc(Vector2(rc.position.x + Pal.width(e.def.name) + 5, y + 4), 2.0, 0.0, TAU, 8, Pal.PENCIL, 1.0)
@@ -317,6 +322,21 @@ func _draw_card() -> void:
 				draw_rect(Rect2(Vector2(rc.end.x - 15, y + 9), Vector2(1, 3)), Pal.PENCIL)
 		if game.selected == r[0]:  # ringed in pencil
 			draw_rect(rc.grow(-1), Pal.RED, false, 1.0)
+
+
+## A die drawn small on the card: its colour, its number. Returns its width.
+func _mini_die(at: Vector2, d, n: int) -> int:
+	var body := _die_colour(d)
+	var txt := str(n)
+	var w := Pal.width(txt) + 1
+	draw_rect(Rect2(at, Vector2(w + 1, 7)), body.darkened(0.35))
+	draw_rect(Rect2(at + Vector2(0, 0), Vector2(w, 6)), body)
+	_text(at + Vector2(1, 0), txt, Pal.INK if body.get_luminance() > 0.55 else Pal.PAPER)
+	return w + 1
+
+
+func _die_colour(d) -> Color:
+	return d.get_meta("body", Color(0.95, 0.91, 0.82))
 
 
 ## A tiny sign of what a box does: a blade, a shield, a cross.
@@ -950,8 +970,8 @@ func _stage_top() -> float:
 
 
 func _col_x(i: int) -> float:
-	var w: float = game.L.size.x
-	return roundf(w * [0.2, 0.5, 0.8][i % 3])
+	var span: Vector2 = game.L.stage_x
+	return roundf(span.x + (span.y - span.x) * [0.18, 0.5, 0.82][i % 3])
 
 
 ## A standee's card, on screen.
