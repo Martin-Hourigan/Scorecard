@@ -21,6 +21,7 @@ const Data = preload("res://scripts/data.gd")
 const Rules = preload("res://scripts/rules.gd")
 const TableScript = preload("res://scripts/table.gd")
 const HudScript = preload("res://scripts/hud.gd")
+const StageScript = preload("res://scripts/stage.gd")
 const Update = preload("res://scripts/update.gd")
 const Pal = preload("res://scripts/pal.gd")
 const Layout = preload("res://scripts/layout.gd")
@@ -33,6 +34,8 @@ const ENEMY_BEAT := 0.6  # pause before the enemy acts
 
 var table
 var hud
+var hud_vp: SubViewport
+var stage  # the enemies' end of the table (3D)
 var L := {}  # the layout in use
 var rotation := "auto"  # the ROTATION setting
 var follow_screen := true  # lay out to the screen's shape (tests turn it off)
@@ -97,14 +100,8 @@ var download: HTTPRequest
 
 func _ready() -> void:
 	var args := OS.get_cmdline_args()
-	if args.has("--crisp"):  # a look to try: the 3D drawn at the screen's own resolution, every texture
-		# pixel the same size (the dice at the table's pixels per unit), nothing smoothed
-		Die.FILTER = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		Die.CONSISTENT = true
-		get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
-		get_tree().root.msaa_3d = Viewport.MSAA_4X
-	if args.has("--sharp-dice"):  # dev: the dice textures picked texel by texel, to compare
-		Die.FILTER = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	if args.has("--smooth-dice"):  # dev: the dice textures smoothed, to compare
+		Die.FILTER = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_load_settings()
 	L = Layout.get_layout(_upright_now())
 	get_tree().root.content_scale_size = L.size
@@ -112,12 +109,34 @@ func _ready() -> void:
 	add_child(table)
 	table.build(L)
 	table.settled.connect(_on_settled)
-	var layer := CanvasLayer.new()
-	add_child(layer)
+	stage = StageScript.new()
+	stage.game = self
+	stage.table = table
+	add_child(stage)
+	# the 3D is drawn at the screen's own resolution; the 2D (the HUD) at the
+	# layout's pixels, then blown up square by square over it
+	hud_vp = SubViewport.new()
+	hud_vp.size = L.size
+	hud_vp.transparent_bg = true
+	hud_vp.disable_3d = true
+	hud_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	hud_vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	hud_vp.snap_2d_transforms_to_pixel = true
+	hud_vp.snap_2d_vertices_to_pixel = true
+	add_child(hud_vp)
 	hud = HudScript.new()
 	hud.game = self
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(hud)
+	hud_vp.add_child(hud)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var view := TextureRect.new()
+	view.texture = hud_vp.get_texture()
+	view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.stretch_mode = TextureRect.STRETCH_SCALE
+	view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(view)
 	if FileAccess.file_exists(Update.APK):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Update.APK))
 	if OS.has_feature("mobile"):
@@ -348,6 +367,7 @@ func _start_fight(group: Array) -> void:
 		_kick("knot")
 	look = 1.0  # a fight starts looking at the enemies
 	look_to = 1.0
+	stage.build()
 
 
 func _new_turn() -> void:
@@ -439,6 +459,7 @@ func roll() -> void:
 	rolls_left -= 1
 	selected = ""
 	table.highlight([])
+	look_to = 0.0  # watch the throw
 	if not fixed_d6.is_empty():  # tests: no physics
 		_set_fixed()
 		_on_settled()
@@ -795,7 +816,8 @@ func _process(delta: float) -> void:
 	for a in anims:
 		a[2] -= delta
 	anims = anims.filter(func(a): return a[2] > 0.0)
-	table.set_look(look_shift())
+	table.set_look(look)
+	stage.update()
 	for k in charm_kick:
 		charm_kick[k] = maxf(0.0, charm_kick[k] - delta)
 	if not sheet_held:
@@ -816,9 +838,10 @@ func _notification(what: int) -> void:
 
 # ── Turning the phone ──────────────────────────────────────────────────────────
 
-## How far everything on the table has slid down, looking up at the stage (px).
-func look_shift() -> float:
-	return roundf(look * (float(L.stage) - float(L.strip)))
+## Touches and clicks go to the HUD (it lives in its own small viewport).
+func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch or e is InputEventScreenDrag or e is InputEventMouseButton:
+		hud._input(e)
 
 
 ## Whether to lay the table out upright: the screen is taller than wide.
@@ -831,6 +854,9 @@ func set_layout(upright: bool) -> void:
 	L = Layout.get_layout(upright)
 	get_tree().root.content_scale_size = L.size
 	table.set_layout(L)
+	hud_vp.size = L.size
+	if not enemies.is_empty():
+		stage.build()
 
 
 ## The ROTATION button: AUTO, PORTRAIT, LANDSCAPE in turn; kept for next time.

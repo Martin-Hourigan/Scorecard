@@ -3,7 +3,7 @@ class_name PixelTex
 ## nearest-filtered: felt, wood, a dithered table gradient,
 ## leather, and a 3x5 pixel font for the numbers on dice faces.
 
-const TEXELS_PER_UNIT := 25.0
+const TEXELS_PER_UNIT := 18.0  # = the table's pixels per unit: a texel is one pixel of the 2D art
 
 const GLYPHS := {
 	"0": ["111", "101", "101", "101", "111"],

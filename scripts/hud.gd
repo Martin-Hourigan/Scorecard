@@ -11,6 +11,7 @@ const Data = preload("res://scripts/data.gd")
 const Rules = preload("res://scripts/rules.gd")
 
 var game
+var face_of := -1  # painting one enemy's card face (the card standing at the table's end), or -1
 
 
 func _ready() -> void:
@@ -33,16 +34,34 @@ func _on_table_view() -> bool:
 	return game.mode in ["fight", "reward", "over"] and not game.enemies.is_empty()
 
 
+## How far down the screen a thing lying on the table at screen y (looking
+## straight down) has gone, with the view tilted up.
+func shift_at(y: float) -> float:
+	if not _on_table_view():
+		return 0.0
+	var t = game.table
+	return roundf(t.screen(t.world(Vector2(0, y))).y - y)
+
+
+## ...for the tray (where taps on the table are worked out).
 func shift() -> float:
-	return game.look_shift() if _on_table_view() else 0.0
+	return shift_at(game.L.tray.get_center().y)
 
 
-## Where the stage ends and the table starts, on screen.
+## What's drawn next rides on the table at screen y.
+func _ride(y: float) -> void:
+	draw_set_transform(Vector2(0, shift_at(y)))
+
+
+## Where the strip of plates along the table's far edge is, on screen: above
+## it, taps go to the enemies.
 func stage_bottom() -> float:
-	return float(game.L.strip) + shift()
+	return float(game.L.strip) + shift_at(float(game.L.strip))
 
 
 func _input(e: InputEvent) -> void:
+	if face_of >= 0:
+		return
 	if e is InputEventScreenTouch:
 		var local: Vector2 = e.position - Vector2(0, shift())
 		if e.pressed:
@@ -95,7 +114,7 @@ func _input(e: InputEvent) -> void:
 ## The play area: the tray and the shelf (where you roll and keep dice),
 ## wherever the table has slid to. Touches there are always taps.
 func _in_play_area(p: Vector2) -> bool:
-	if p.y < stage_bottom():
+	if p.y < stage_bottom() or game.look > 0.05:
 		return false
 	var local := p - Vector2(0, shift())
 	return game.table.TRAY.has_point(local) or game.table.SHELF.has_point(local)
@@ -122,6 +141,9 @@ func _tap_outside(p: Vector2) -> void:
 			game.pick_target(hit)
 		elif game.mode == "fight":
 			game.look_to = 0.0 if game.look_to > 0.5 else 1.0
+		return
+	if game.look > 0.05 and game.mode == "fight":  # looking up, the table tapped: look back down
+		game.look_to = 0.0
 		return
 	tap(p - Vector2(0, shift()))
 
@@ -265,6 +287,9 @@ func _text_mid(mid_x: float, y: float, s: String, col: Color, scale := 1) -> voi
 
 
 func _draw() -> void:
+	if face_of >= 0:
+		_draw_face()
+		return
 	if game.mode == "menu":
 		_draw_menu()
 		return
@@ -283,14 +308,14 @@ func _draw() -> void:
 		_draw_equip()
 		_draw_popups()
 		return
-	var sh := shift()
-	draw_set_transform(Vector2(0, sh))  # everything on the table, slid down
-	_draw_big_numbers()
-	_draw_you()
+	_draw_big_numbers()  # on the dice, wherever the view has them
+	_draw_you()  # each thing rides on the table where it lies
 	if game.mode == "reward":
+		_ride(game.L.tray.get_center().y)
 		_draw_finds()
 	elif game.mode == "over":
 		var c: Vector2 = game.L.tray.get_center()
+		_ride(c.y)
 		_paper(Rect2(c.x - 72, c.y - 30, 144, 60))
 		_text_mid(c.x, c.y - 16, "THE RUN IS WON" if game.won else "YOU FELL", Pal.INK, 2)
 		var floor_at: int = game.places[game.at].floor + 1 if game.at >= 0 else 0
@@ -310,7 +335,7 @@ func _draw() -> void:
 func _draw_popups() -> void:
 	for p in game.popups:
 		var a: float = clampf(p[3] / 0.3, 0.0, 1.0)
-		var at: Vector2 = plate(p[0]).get_center() + Vector2(0, -4) if p[0] >= 0 else game.L.you.get_center() + Vector2(0, 16 + shift())
+		var at: Vector2 = plate(p[0]).get_center() + Vector2(0, -4) if p[0] >= 0 else game.L.you.get_center() + Vector2(0, 16 + shift_at(game.L.you.get_center().y))
 		_text_mid(at.x, at.y - (0.8 - p[3]) * 14.0, p[1], Color(p[2], a), 2)
 
 
@@ -457,7 +482,7 @@ func _draw_you() -> void:
 	var off := Vector2(roundf(sin(game.shake.you * 60.0) * 2.0), 0) if game.shake.you > 0.0 else Vector2.ZERO
 	var r := Rect2(game.L.you.position + off, game.L.you.size)
 	var cup: Rect2 = game.L.cup
-
+	_ride(r.get_center().y)
 	_paper(r)
 	# a heart and your health
 	var h := r.position + Vector2(5, 7)
@@ -470,9 +495,11 @@ func _draw_you() -> void:
 	_coin(r.position + Vector2(r.size.x - 22, 14), game.gold)
 	if game.block > 0:
 		_shield(r.position + Vector2(48, 6), game.block)
+	_ride(game.L.charms.y)
 	_draw_charms()
 	# END TURN: a paper button by the cup, inked in when you can
 	var er: Rect2 = game.L.end
+	_ride(er.get_center().y)
 	var can_end: bool = game.can_end_turn()
 	_paper(er, Pal.PAPER if can_end else Pal.PAPER_DARK)
 	if can_end and game.acted:
@@ -483,6 +510,7 @@ func _draw_you() -> void:
 		_text_mid(er.get_center().x, er.position.y + 4, "END", Pal.INK if can_end else Pal.PENCIL)
 		_text_mid(er.get_center().x, er.position.y + 12, "TURN", Pal.INK if can_end else Pal.PENCIL)
 	# the cup, with a notch for each roll left
+	_ride(cup.get_center().y)
 	var can: bool = game.can_roll()
 	var leather := Color(0.36, 0.22, 0.14) if can else Color(0.24, 0.16, 0.11)
 	draw_rect(Rect2(cup.position + Vector2(3, 4), cup.size - Vector2(4, 2)), Pal.SHADOW)
@@ -1010,21 +1038,22 @@ func _draw_rest() -> void:
 # bottom (the strip, always showing) a plate for each: what it'll do next
 # and its health. The one you've picked is ringed in red.
 
-func _stage_top() -> float:
-	return stage_bottom() - float(game.L.stage)
-
-
 func _col_x(i: int) -> float:
 	var span: Vector2 = game.L.stage_x
 	return roundf(span.x + (span.y - span.x) * [0.18, 0.5, 0.82][i % 3])
 
 
-## A standee's card, on screen.
+## An enemy's card (standing at the table's end), on screen.
 func standee(i: int) -> Rect2:
-	var top := _stage_top()
-	var floor_y: float = top + float(game.L.stage) - float(game.L.strip) - (4.0 if i < 3 else 46.0)
-	var size := Vector2(58, 78) if i < 3 else Vector2(48, 64)
-	return Rect2(_col_x(i) - size.x * 0.5, floor_y - size.y, size.x, size.y)
+	if game.stage != null and game.stage.has_card(i):
+		return game.stage.card_rect(i)
+	return Rect2()
+
+
+## The plates along the table's far edge show looking down (looking up, the
+## cards say it all).
+func _plates_shown() -> bool:
+	return game.look < 0.5
 
 
 ## A plate along the strip, on screen: the back row's above the front's.
@@ -1036,7 +1065,7 @@ func plate(i: int) -> Rect2:
 ## The enemy at a point on the stage (its standee or its plate), or -1.
 func enemy_at(p: Vector2) -> int:
 	for i in [0, 1, 2, 3, 4, 5]:
-		if game.alive(i) and plate(i).grow(1).has_point(p):
+		if game.alive(i) and _plates_shown() and plate(i).grow(1).has_point(p):
 			return i
 	for i in [0, 1, 2, 3, 4, 5]:  # the front row stands in front
 		if game.alive(i) and standee(i).has_point(p):
@@ -1044,74 +1073,59 @@ func enemy_at(p: Vector2) -> int:
 	return -1
 
 
+## The stage itself is 3D (stage.gd); drawn here: the plates along the
+## table's far edge, looking down.
 func _draw_stage() -> void:
-	var top := _stage_top()
-	var w: float = game.L.size.x
-	var s: float = game.L.stage
-	var floor_y := top + s * 0.42
-	# the wall, dithered darker toward the top; the floor, planks
-	draw_rect(Rect2(0, top, w, floor_y - top), Color(0.16, 0.13, 0.12))
-	for k in 6:
-		draw_rect(Rect2(0, top + k * 3, w, 1), Color(0.1, 0.08, 0.08))
-	draw_rect(Rect2(0, floor_y, w, top + s - floor_y), Color(0.27, 0.19, 0.13))
-	var y := floor_y + 6.0
-	var gap := 5.0
-	while y < top + s:
-		draw_rect(Rect2(0, y, w, 1), Color(0.2, 0.14, 0.1))
-		gap += 2.0
-		y += gap
-	# the standees, back row first
-	for i in [3, 4, 5, 0, 1, 2]:
-		if game.alive(i):
-			_draw_standee(i)
-	# the strip: the table's far edge, with a plate for each
-	draw_rect(Rect2(0, stage_bottom() - game.L.strip, w, game.L.strip), Color(0.24, 0.15, 0.09))
-	draw_rect(Rect2(0, stage_bottom() - 1, w, 1), Color(0.12, 0.08, 0.05))
+	if not _plates_shown():
+		return
 	for i in 6:
 		if game.alive(i):
 			_draw_plate(i)
 
 
-func _draw_standee(i: int) -> void:
-	var e: Dictionary = game.enemies[i]
-	var r := standee(i)
-	if e.shake > 0.0:
-		r.position.x += roundf(sin(e.shake * 60.0) * 2.0)
-	r.position.y += roundf(_lunge(i) * 8.0)  # attacking: it lunges toward you
-	var picked: bool = i == game.target and game.mode == "fight"
-	draw_rect(Rect2(r.position.x + r.size.x * 0.5 - 6, r.end.y, 12, 3), Color(0.15, 0.1, 0.07))  # its stand
-	_enemy_card(r, e)
-	if picked:
-		draw_rect(r.grow(1), Pal.RED, false, 1.0)
-		# a little "+" in the corner: tap again to open it up
-		draw_rect(Rect2(r.position + Vector2(-3, r.size.y - 9), Vector2(7, 7)), Pal.RED)
-		draw_rect(Rect2(r.position + Vector2(0, r.size.y - 8), Vector2(1, 5)), Pal.PAPER)
-		draw_rect(Rect2(r.position + Vector2(-2, r.size.y - 6), Vector2(5, 1)), Pal.PAPER)
-	if i in will_hit():  # the box picked on the card would hit it: a pulsing red frame
+## One enemy's card face, filling this (small) viewport: the card, and when
+## it's picked a red edge and a "+" (tap again to open it up); a pulsing red
+## edge when the box picked on the scorecard would hit it.
+func _draw_face() -> void:
+	if not game.alive(face_of):
+		return
+	var r := Rect2(Vector2.ZERO, size)
+	_enemy_card(r, game.enemies[face_of])
+	if face_of == game.target and game.mode == "fight":
+		draw_rect(r.grow(-1), Pal.RED, false, 2.0)
+		var m := Vector2(r.size.x - 13, 3)
+		draw_rect(Rect2(m, Vector2(10, 10)), Pal.RED)
+		draw_rect(Rect2(m + Vector2(4, 2), Vector2(2, 6)), Pal.PAPER)
+		draw_rect(Rect2(m + Vector2(2, 4), Vector2(6, 2)), Pal.PAPER)
+	if face_of in will_hit():
 		var a := 0.45 + 0.45 * sin(Time.get_ticks_msec() / 110.0)
-		draw_rect(r.grow(3), Color(Pal.RED, a), false, 2.0)
-	if game.mode == "fight":
-		_intent_token(Vector2(r.end.x - 4, r.position.y + 2), i, 9.0)
+		draw_rect(r.grow(-4), Color(Pal.RED, a), false, 2.0)
 
 
 ## An enemy as a card, Magic style: a dark frame, its name along the top, a
 ## small picture box (the figure leans out over its top and sides), a line
 ## saying what it'll do next, and its health in a box in the bottom corner.
 func _enemy_card(r: Rect2, e: Dictionary) -> void:
+	# u: texels per pixel of the 2D art (a standing card's face is painted
+	# finer: its name, what it'll do and its health at the art's pixel size,
+	# the rest at half that)
+	var u := 2 if face_of >= 0 else 1
 	var frame := Color(0.17, 0.13, 0.11)
 	draw_rect(Rect2(r.position + Vector2(2, 2), r.size), Pal.SHADOW)
 	draw_rect(r, frame)
-	var inner := r.grow(-2)
+	var inner := r.grow(-2 * u)
 	draw_rect(inner, Pal.PAPER)
 	var small: bool = r.size.x < 54.0
 	# the top bar: what it'll do next
-	var bar := Rect2(inner.position + Vector2(1, 1), Vector2(inner.size.x - 2, 8))
+	var bar := Rect2(inner.position + Vector2(u, u), Vector2(inner.size.x - 2 * u, 8 * u))
 	draw_rect(bar, Pal.PAPER_DARK)
 	# the picture box, and the figure leaning out of it
-	var art := Rect2(inner.position.x + 3, bar.end.y + 6, inner.size.x - 6, r.size.y * (0.34 if small else 0.36))
-	draw_rect(art.grow(1), frame)
+	var art := Rect2(inner.position.x + 3 * u, bar.end.y + 6 * u, inner.size.x - 6 * u, r.size.y * (0.34 if small else 0.36))
+	draw_rect(art.grow(u), frame)
 	draw_rect(art, Color(0.32, 0.27, 0.24))
 	var k: float = art.size.x / 38.0  # bigger than the box: it leans out over the top and sides
+	if face_of >= 0:
+		k = floorf(k)  # whole texels
 	draw_set_transform(art.get_center() + Vector2(0, -art.size.y * 0.3), 0.0, Vector2(k, k))
 	_portrait(Rect2(-34, -26, 68, 52), e.kind)
 	draw_set_transform(Vector2.ZERO)
@@ -1120,32 +1134,34 @@ func _enemy_card(r: Rect2, e: Dictionary) -> void:
 		var n: int = m[1] + (e.grow if m[0] == "attack" else 0)
 		var word: String = {"attack": "HITS %d", "block": "BLOCKS %d", "grow": "GROWS %d"}[m[0]] % n
 		var col: Color = {"attack": Pal.RED, "block": Color(0.3, 0.45, 0.65), "grow": Color(0.55, 0.35, 0.6)}[m[0]]
-		draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(Pal.width(word) + 2, 7)), Pal.PAPER_DARK)
-		_text(bar.position + Vector2(2, 2), word, col.darkened(0.2))
+		draw_rect(Rect2(bar.position + Vector2(u, u), Vector2(Pal.width(word, u) + 2 * u, 7 * u)), Pal.PAPER_DARK)
+		_text(bar.position + Vector2(2, 2) * u, word, col.darkened(0.2), u)
 	# the text box (covering what hangs off the picture's bottom): its name,
 	# then what it can do - all its blows and blocks, and anything special
-	var low := Rect2(inner.position.x, art.end.y + 1, inner.size.x, inner.end.y - art.end.y - 1)
+	var low := Rect2(inner.position.x, art.end.y + u, inner.size.x, inner.end.y - art.end.y - u)
 	draw_rect(low, Pal.PAPER)
-	draw_rect(Rect2(art.position.x - 1, art.end.y, art.size.x + 2, 1), frame)
-	var w: float = low.size.x - 5
-	_text(Vector2(low.position.x + 3, low.position.y + 3), fit_name(e.def.name, w), Pal.INK)
+	draw_rect(Rect2(art.position.x - u, art.end.y, art.size.x + 2 * u, u), frame)
+	var w: float = low.size.x - 5 * u
+	_text(Vector2(low.position.x + 3 * u, low.position.y + 3 * u), fit_name(e.def.name, w / u), Pal.INK, u)
 	var lines := stat_lines(e)
-	var room := int((r.end.y - 12.0 - (low.position.y + 11.0)) / 7.0)  # lines that fit above the health box
+	var y0: float = low.position.y + 9 * u + 2
+	var room := int((r.end.y - 11 * u - 1 - y0) / 7.0)  # lines that fit above the health box
 	for li in mini(room, lines.size()):
 		var t: String = lines[li][0]
 		if Pal.width(t) - 1 > w:
 			t = fit_name(t, w)
-		_text(Vector2(low.position.x + 3, low.position.y + 11 + li * 7), t, lines[li][1])
+		_text(Vector2(low.position.x + 3 * u, y0 + li * 7), t, lines[li][1])
 	if lines.size() > room:  # more than fits: open the card to read it all
-		_text(Vector2(low.position.x + 3, r.end.y - 9), "...", Pal.PENCIL)
+		_text(Vector2(low.position.x + 3 * u, r.end.y - 9 * u), "...", Pal.PENCIL)
 	if e.block > 0:
-		_shield(Vector2(r.position.x + 4 + (14 if lines.size() > room else 0), r.end.y - 11), e.block)
+		_shield(Vector2(r.position.x + 4 * u + (14 if lines.size() > room else 0), r.end.y - 11 * u), e.block)
 	# health: a box in the bottom-right corner, like a Magic card's
 	var hp_text := "%d/%d" % [maxi(0, e.hp), e.def.hp]
-	var box := Rect2(r.end.x - Pal.width(hp_text) - 6, r.end.y - 11, Pal.width(hp_text) + 5, 10)
+	var hw := Pal.width(hp_text, u)
+	var box := Rect2(r.end.x - hw - 6 * u, r.end.y - 11 * u, hw + 5 * u, 10 * u)
 	draw_rect(box, frame)
-	draw_rect(box.grow(-1), Pal.PAPER_DARK)
-	_text(box.position + Vector2(3, 3), hp_text, Pal.RED.darkened(0.15))
+	draw_rect(box.grow(-u), Pal.PAPER_DARK)
+	_text(box.position + Vector2(3, 3) * u, hp_text, Pal.RED.darkened(0.15), u)
 
 
 ## What an enemy does, as lines for its card: its blows (ATK 5 7), its
@@ -1191,32 +1207,6 @@ static func fit_name(n: String, w: float) -> String:
 		short = short.substr(0, short.length() - 1)
 	return short + "."
 
-
-## What enemy i will do next: a sword and the damage (red, pulsing), a
-## shield and the block, or an arrow up (growing stronger).
-func _intent_token(c: Vector2, i: int, rad: float) -> void:
-	var e: Dictionary = game.enemies[i]
-	var m: Array = game.intent(i)
-	var n: int = m[1] + (e.grow if m[0] == "attack" else 0)
-	var col: Color = {"attack": Pal.RED, "block": Color(0.3, 0.45, 0.65), "grow": Color(0.55, 0.35, 0.6)}[m[0]]
-	draw_circle(c + Vector2(1, 1), rad, Pal.SHADOW)
-	draw_circle(c, rad, Pal.PAPER)
-	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 160.0) if m[0] == "attack" else 1.0
-	draw_arc(c, rad - 0.5, 0.0, TAU, 20, Color(col, 0.5 + 0.5 * pulse), 1.0)
-	var ic := c + Vector2(-rad * 0.45, 0).round()
-	match m[0]:
-		"attack":
-			for k in 5:
-				draw_rect(Rect2(ic + Vector2(-2 + k, 2 - k), Vector2(1, 1)), Pal.INK)
-			draw_rect(Rect2(ic + Vector2(-2, 1), Vector2(3, 1)), col)
-		"block":
-			draw_rect(Rect2(ic + Vector2(-2, -2), Vector2(5, 3)), col)
-			draw_rect(Rect2(ic + Vector2(-1, 1), Vector2(3, 1)), col)
-			draw_rect(Rect2(ic + Vector2(0, 2), Vector2(1, 1)), col)
-		"grow":
-			draw_rect(Rect2(ic + Vector2(0, -3), Vector2(1, 6)), col)
-			draw_rect(Rect2(ic + Vector2(-1, -2), Vector2(3, 1)), col)
-	_text(c + Vector2(0, -2), str(n), col.darkened(0.2))
 
 
 func _draw_plate(i: int) -> void:
@@ -1303,10 +1293,11 @@ func _draw_anims() -> void:
 		match a[0]:
 			"slash":
 				_slash(standee(a[1]), k, Color(1, 1, 1))
-				_slash(plate(a[1]).grow(2), k, Color(1, 1, 1))
+				if _plates_shown():
+					_slash(plate(a[1]).grow(2), k, Color(1, 1, 1))
 			"claw":
 				var you: Rect2 = game.L.you
-				you.position.y += shift()
+				you.position.y += shift_at(you.get_center().y)
 				_slash(you.grow(4), k, Pal.RED)
 				var edge := Color(Pal.RED, 0.35 * (1.0 - k))
 				var size := Vector2(game.L.size)

@@ -36,12 +36,12 @@ const V_STEPS := 12  # terraces approximating the V; each is ~0.006 deep
 const V_HALF_WIDTH := 0.075  # how far a stroke's walls slope in, x number height
 const NUMBER_SCALE := {6: 1.15, 8: 1.35, 10: 1.15, 12: 0.95, 20: 1.4}
 
-## How the face texture is sampled: smoothed, with mipmaps (Martin preferred
-## it to picking the nearest texel: in-between shades on the pips and numbers).
-static var FILTER := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-## Every face's texture at the same pixels per unit as the table's (the crisp
-## look's "one pixel size everywhere"); otherwise each face fills its tile.
-static var CONSISTENT := false
+## How the face texture is sampled: texel by texel (the 3D is drawn at the
+## screen's full resolution, so a texel shows as a crisp square).
+static var FILTER := BaseMaterial3D.TEXTURE_FILTER_NEAREST
+## Every face's texture at the same pixels per unit as the table's: one pixel
+## size everywhere (off: each face fills its tile).
+static var CONSISTENT := true
 
 ## Carved meshes per die type, made once by bake_carved().
 static var carved_meshes := {}
@@ -121,7 +121,7 @@ func setup(p_sides: int, p_body := Color(0, 0, 0, 0)) -> void:
 		var inr := INF
 		for i in pts.size():
 			inr = minf(inr, mid.distance_to(Geometry2D.get_closest_point_to_segment(mid, pts[i], pts[(i + 1) % pts.size()])))
-		var inr3 := inr / FACE_R * rf
+		var inr3 := inr / face_r * rf
 		if read_down:
 			# d4: each corner shows the number of the face opposite it, so the
 			# number pointing up is the face it is resting on.
@@ -141,7 +141,7 @@ func setup(p_sides: int, p_body := Color(0, 0, 0, 0)) -> void:
 				label += "."
 			_add_cut(label, c, Basis(x, y, n), inr3 * NUMBER_SCALE[sides])
 		elif sides == 6:
-			_paint_pips(img, origin + mid, face_values[fi])
+			_paint_pips(img, origin + mid, face_values[fi], face_r / FACE_R)
 		else:
 			var text := str(face_values[fi])
 			var underline := sides >= 8 and (text == "6" or text == "9")
@@ -591,8 +591,9 @@ static func _area(pts: PackedVector2Array) -> float:
 
 ## Speckled body colour, no edge rim: faces are told apart by lighting alone.
 ## A d6 face's pips, round dots in the ink colour.
-func _paint_pips(img: Image, c: Vector2, n: int) -> void:
-	var o := PIP_OFF
+func _paint_pips(img: Image, c: Vector2, n: int, k := 1.0) -> void:
+	var o := roundf(PIP_OFF * k)
+	var pr := PIP_R * k
 	var spots := {
 		1: [Vector2.ZERO], 2: [Vector2(-o, -o), Vector2(o, o)], 3: [Vector2(-o, -o), Vector2.ZERO, Vector2(o, o)],
 		4: [Vector2(-o, -o), Vector2(o, -o), Vector2(-o, o), Vector2(o, o)],
@@ -601,9 +602,9 @@ func _paint_pips(img: Image, c: Vector2, n: int) -> void:
 	}
 	for s in spots[n]:
 		var p: Vector2 = c + s
-		for y in range(int(p.y - PIP_R) - 1, int(p.y + PIP_R) + 2):
-			for x in range(int(p.x - PIP_R) - 1, int(p.x + PIP_R) + 2):
-				if Vector2(x + 0.5, y + 0.5).distance_to(p) <= PIP_R:
+		for y in range(int(p.y - pr) - 1, int(p.y + pr) + 2):
+			for x in range(int(p.x - pr) - 1, int(p.x + pr) + 2):
+				if Vector2(x + 0.5, y + 0.5).distance_to(p) <= pr:
 					img.set_pixel(x, y, Color(0.75, 0.12, 0.1) if n == 1 else ink)
 
 

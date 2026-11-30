@@ -591,7 +591,8 @@ func _enemies() -> void:
 	g.look = 0.0
 	g.look_to = 1.0
 	await frames(30)
-	check(g.look == 1.0 and g.look_shift() > 0 and g.hud.shift() == g.look_shift(), "looking up: the table slides down, the stage shows", str(g.look_shift()))
+	check(g.look == 1.0 and g.table.camera.rotation_degrees.x > -45.0 and g.hud.shift() > 0, "looking up: the view tilts up along the table, the table falls away below", str(g.table.camera.rotation_degrees.x))
+	check(g.hud.standee(2).size.y > 40 and g.hud.standee(2).end.y < g.hud.stage_bottom(), "  the enemies' cards stand at its far end, in view", str(g.hud.standee(2)))
 	var p: Vector2 = g.hud.standee(2).get_center()
 	g.hud._input(_touch(p, true))
 	g.hud._input(_touch(p, false))
@@ -611,6 +612,7 @@ func _enemies() -> void:
 	g.look = 1.0
 	g.look_to = 1.0
 	g.expanded = -1
+	await frames(2)
 	var picked_at: Vector2 = g.hud.standee(g.target).get_center()
 	g.hud._input(_touch(picked_at, true))
 	g.hud._input(_touch(picked_at, false))

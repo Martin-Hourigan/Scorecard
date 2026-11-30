@@ -1,6 +1,7 @@
 extends Node3D
 ## The table, seen from straight above (an orthographic camera, so a pixel of
-## the screen is always the same patch of table): dark wood, a felt
+## the screen is always the same patch of table) - or, looking up, tilted to
+## look along it at the enemies standing at its far end: dark wood, a felt
 ## tray the dice are thrown into, and below it a narrow shelf where kept dice
 ## wait. The dice are real physics; once they settle each is read and lined up
 ## facing the camera.
@@ -13,6 +14,8 @@ const DAMP_LATE := [4.0, 8.0]  # after LATE s: brought to rest quicker
 const LATE := 1.1
 const CALL_IT := 2.2  # s: anything still creeping by now is read where it lies
 const REST_PAUSE := 0.5  # s the dice lie where they landed before lining up
+const LOOK_PITCH := -24.0  # degrees below level, looking up along the table
+const DOWN := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))  # the camera looking straight down: dice show their results to it
 const SfxScript = preload("res://scripts/sfx.gd")
 
 signal settled
@@ -36,6 +39,9 @@ var _areas: Node3D  # the tray and shelf (rebuilt when the phone turns)
 var _felt_mat: Material
 var _shelf_mat: Material
 var _rim_mat: Material
+var look := 0.0  # 0 looking down at the tray, 1 up at the enemies
+var look_aim := Vector3.ZERO  # the point in the middle of the screen, looking up
+var _aim := Vector3.ZERO  # ...and now
 
 
 ## Screen pixel -> point on the table top (y 0).
@@ -43,8 +49,12 @@ func world(p: Vector2) -> Vector3:
 	return Vector3((p.x - _half.x) / PPU, 0.0, (p.y - _half.y) / PPU)
 
 
+## World point -> screen pixel, however far the view is tilted.
 func screen(w: Vector3) -> Vector2:
-	return Vector2(_half.x + w.x * PPU, _half.y + w.z * PPU)
+	if camera == null:
+		return Vector2(_half.x + w.x * PPU, _half.y + w.z * PPU)
+	var d := w - _aim
+	return Vector2(_half.x + d.x * PPU, _half.y - d.dot(camera.basis.y) * PPU)
 
 
 func build(layout: Dictionary) -> void:
@@ -229,10 +239,15 @@ func toggle_keep(d) -> void:
 	line_up(0.15)
 
 
-## Looking up at the enemies: the camera slides up the table by `shift` px.
-func set_look(shift: float) -> void:
-	if camera != null:
-		camera.position.z = -shift / PPU
+## Tilt the view: 0 straight down at the tray, 1 up along the table.
+func set_look(k: float) -> void:
+	look = k
+	if camera == null:
+		return
+	var e := smoothstep(0.0, 1.0, k)
+	camera.rotation_degrees = Vector3(lerpf(-90.0, LOOK_PITCH, e), 0, 0)
+	_aim = Vector3.ZERO.lerp(look_aim, e)
+	camera.position = _aim + camera.basis.z * 40.0
 
 
 ## The dice a picked box would use: up a little and tinted gold; the rest back.
@@ -387,7 +402,7 @@ func line_up(dur: float) -> void:
 	var tw: Tween = null
 	for i in dice.size():
 		var d = dice[i]
-		var to := Transform3D(d.show_basis(camera.global_basis), _slot(i, kept.has(d) or spent.has(d)))
+		var to := Transform3D(d.show_basis(DOWN), _slot(i, kept.has(d) or spent.has(d)))
 		if dur <= 0.0:
 			d.global_transform = to
 			continue

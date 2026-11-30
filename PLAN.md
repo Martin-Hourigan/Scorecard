@@ -248,6 +248,21 @@ heavy dice on velvet")
   again (a red + in its corner) to open its card big: whole name, picture,
   every move in order (the next one marked), health, block. Any tap closes.
 
+- Crisp look LOCKED IN (Martin): the 3D drawn at the screen's full
+  resolution (stretch canvas_items, MSAA 4x); the 2D (HUD) still drawn at
+  384x216 / 216x384 in its own viewport and blown up square by square. Every
+  texture texel = one pixel of the 2D art (18 per world unit, dice too).
+- PREVIEW (not pushed): looking up TILTS the view (camera pitches from
+  straight down to 24 deg below level, looking along the table) instead of
+  sliding. The enemies are physical cards standing in little wooden holders
+  at the table's far end (back row on a step behind), against a dark wall;
+  a card's face is painted at 2 texels per pixel - name, what it'll do and
+  health at the usual size, its ATK/BLK lines at half. Tapping a card picks
+  it / opens it as before. Rolling tilts the view back down to the tray; tapping
+  the table while looking up looks down. The plates along the far edge show
+  only while looking down. MY CALLS: the 24 deg tilt, card sizes, step height,
+  the wall, holders' look, the half-size stat lines.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

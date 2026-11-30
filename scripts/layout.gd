@@ -4,7 +4,8 @@ extends RefCounted
 ## The swap button (halfway down the right side, always there) flips the
 ## view between the enemies and the table (dragging anywhere but the tray
 ## does too). END TURN sits on the table by the cup. The scorecard stays where it is whichever way you look (sideways the
-## enemies stand to the right of it: stage_x). Above the table is the stage
+## enemies stand to the right of it: stage_x; looking up, the front row's
+## feet are stage_base px down the screen). Above the table is the stage
 ## where the enemies stand: `stage` px tall, of
 ## which the bottom `strip` px always show along the top of the screen (each
 ## enemy's health and what it'll do next). Pull the table down and the view
@@ -25,7 +26,7 @@ static func get_layout(upright: bool) -> Dictionary:
 			"you": Rect2(6, 36, 110, 22), "cup": Rect2(166, 36, 42, 46),
 			"charms": Vector2(10, 70), "charms_step": Vector2(10, 0), "charms_wrap": 14,
 			"tray": Rect2(6, 90, 186, 202), "shelf": Rect2(6, 296, 186, 28), "stage_x": Vector2(0, 192), "swap": Rect2(195, 236, 19, 24),
-			"end": Rect2(120, 36, 44, 22),
+			"end": Rect2(120, 36, 44, 22), "stage_base": 200,
 		}
 	return {
 		"upright": false, "size": Vector2i(384, 216), "stage": 142, "strip": 30,
@@ -33,5 +34,5 @@ static func get_layout(upright: bool) -> Dictionary:
 		"you": Rect2(326, 34, 54, 22), "cup": Rect2(331, 160, 42, 48),
 		"charms": Vector2(332, 66), "charms_step": Vector2(0, 10), "charms_wrap": 9,
 		"tray": Rect2(160, 34, 162, 146), "shelf": Rect2(160, 184, 162, 26), "stage_x": Vector2(156, 358), "swap": Rect2(361, 96, 20, 24),
-		"end": Rect2(326, 136, 54, 18),
+		"end": Rect2(326, 136, 54, 18), "stage_base": 150,
 	}
