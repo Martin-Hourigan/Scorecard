@@ -155,6 +155,36 @@ heavy dice on velvet")
   so a phone speaker (little below ~250 Hz) still plays them.
 - tests/sound_demo.gd writes each.wav and roll.wav to listen to on a PC.
 
+## v0.9: the fighter, six places, several boxes a turn (Martin)
+- "classes eventually ... start out with a basic fighter class ... each of
+  the different combinations will have a default attack ... depending on the
+  weapon, that will change what that does. It either changes what it does or
+  it enhances it." Data.CLASSES.fighter.rows = the card's defaults. An
+  item's row either CHANGES it (its own name/effect) or ENHANCES it
+  ("enhance": +add / +mult on the fighter's). Sword: pair Strike +3
+  (enhance), 3 same -> Cleave (front row). Greatsword: pair +5, two pairs ->
+  Sweep (front row)... (MY CALLS).
+- "multiple enemies ... 6 positions, 3 front row, 3 back row ... attacks that
+  attack everyone in the front row, or push through the front row to the
+  back row. You won't be able to attack the back row until all the front row
+  enemies are gone." Row targets: one (picked), front (the reachable row),
+  pierce (picked + the one behind). Tap a standee or its plate to pick.
+  Every enemy acts on the enemies' turn. Groups (Data.FIGHTS / ELITES /
+  BOSS), new archer (back row); enemy health lowered for groups (MY CALLS).
+- "the UI be able to be scrolled. So the enemies are sort of like rotated up.
+  You can see them standing ... pull the game board down, so it's almost
+  like you're looking up from the game table". Above the table, a stage:
+  standees (back row higher, smaller, behind), intent tokens on them. Its
+  bottom strip always shows (a plate per enemy: intent + health). Drag the
+  stage down (or tap bare stage) to look up: the table, dice and all, slides
+  down; drag up to look back. Layouts reworked (layout.gd).
+- "allow the player to use multiple of these attacks in a turn ... 3 3s and
+  2 2s ... two pairs, or 3 of a kind and 2 of a kind". Using a box spends
+  the dice that make it (to the shelf, dimmed); keep using boxes with the
+  rest; once you've used one, no more rolling. The cup (a red band on it)
+  ends the turn; it ends by itself when nothing more can be made. Boxes
+  whose pattern isn't there can't be used (no crossing out for nothing).
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

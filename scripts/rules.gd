@@ -61,6 +61,8 @@ static func base(need: String, dice: Array, d20: int) -> int:
 					s += v
 			return s if s > 0 else -1
 		"any":
+			if dice.is_empty():
+				return -1
 			var s := 0
 			for v in dice:
 				s += v
@@ -147,7 +149,7 @@ static func item(name: String, up: Array = []) -> Dictionary:
 			"rows":
 				var rows: Dictionary = it.get("rows", {})
 				for need in plus.rows:
-					var r: Dictionary = rows.get(need, {}).duplicate()
+					var r: Dictionary = rows.get(need, {}).duplicate(true)
 					r.merge(plus.rows[need], true)
 					rows[need] = r
 				it.rows = rows
@@ -168,19 +170,27 @@ static func item(name: String, up: Array = []) -> Dictionary:
 ## The scorecard for what you carry: the standard rows, each replaced by
 ## the equipment that changes it (the right hand over the left), then the
 ## rows special equipment adds. Each: {id, def, item (or "")}.
-static func card_for(gear: Dictionary, up: Array = []) -> Array:
+## An item's row either CHANGES the class's row (it has a name: its own
+## effect) or ENHANCES it ("enhance": add / mult added to the class's).
+static func card_for(gear: Dictionary, up: Array = [], cls := "fighter") -> Array:
 	var out := []
+	var base: Dictionary = Data.CLASSES[cls].rows
 	for need in Data.ROWS:
-		var def: Dictionary = Data.STANDARD[need].duplicate()
+		var def: Dictionary = base[need].duplicate()
 		var item := ""
 		for slot in ["left", "right", "accessory"]:
 			var g: String = gear.get(slot, "")
 			if g != "" and item(g, up).get("rows", {}).has(need):
-				def = Data.STANDARD[need].duplicate()
-				def.merge(item(g, up).rows[need], true)
-				def.erase("always")  # an item's version is crossed out like any box
-				if Data.STANDARD[need].get("always", false):
-					def.always = true  # ...except the pair and 2 in a row, always there
+				var r: Dictionary = item(g, up).rows[need]
+				def = base[need].duplicate()
+				if r.has("enhance"):
+					def.add = int(def.add) + int(r.enhance.get("add", 0))
+					def.mult = float(def.mult) + float(r.enhance.get("mult", 0.0))
+				else:
+					def.merge(r, true)
+					def.erase("always")  # an item's version is crossed out like any box
+					if base[need].get("always", false):
+						def.always = true  # ...except the pair and 2 in a row, always there
 				item = g
 		out.append({"id": need, "def": def, "item": item})
 	for slot in ["left", "right", "accessory"]:

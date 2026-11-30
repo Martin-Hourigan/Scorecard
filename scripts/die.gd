@@ -652,6 +652,11 @@ func alignment() -> float:
 	return _best_face().y
 
 
+## Spent (used this turn): darkened.
+func set_dim(on: bool) -> void:
+	body_material.albedo_color = Color(0.45, 0.45, 0.45) if on else Color.WHITE
+
+
 ## How high its middle sits when it lies on a face.
 func rest_height() -> float:
 	return verts[faces[0][0]].dot(face_normals[0])

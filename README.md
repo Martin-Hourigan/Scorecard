@@ -20,7 +20,10 @@ the menu's update button fetches new versions.
 | map | tap a ringed place to go there |
 | shop | tap to see, again to buy; LEAVE |
 | rest stop | REST (heal) or tap an item to see its upgrade, again to upgrade it |
-| tap a box | pick it (it shows what it would do); tap it again to use it. Boxes with a ring (Strike, Guard) are never crossed out |
+| tap a box | pick it (it shows what it would do); tap it again to use it - its dice are spent; use more boxes with the rest. Boxes with a ring (Strike, Guard) are never crossed out |
+| the cup | roll; once you've used a box (or are out of rolls), it ends your turn |
+| the strip along the top | each enemy's plate (what it'll do, its health): tap to pick who you hit |
+| drag the stage down | look up from the table at the enemies standing (drag up to look back) |
 | upright: drag the scorecard up | see all of it (it tucks away again after you use a box) |
 | phone back | the menu |
 | menu: ROTATION | AUTO (follows the phone), PORTRAIT, LANDSCAPE - kept for next time |
@@ -29,4 +32,4 @@ Tests: `godot --headless --path . --script res://tests/spot.gd`.
 Build: `build_apk.bat`. Release: `python tools/release.py 0.2 "what changed"`.
 Icon: `python tools/make_icon.py`. Charms: little passive bonuses (as many as you find), tokens by your health.
 
-Dev: `--run` (the map), `--charms a,b`, `--enemy <kind>`, `--shop`, `--gear left,right,accessory`, `--equip`, `--upright` (a tall window).
+Dev: `--fight <n>` (a 4th-7th floor group), `--boss`, `--look 1`, `--run` (the map), `--charms a,b`, `--enemy <kind>`, `--shop`, `--gear left,right,accessory`, `--equip`, `--upright` (a tall window).

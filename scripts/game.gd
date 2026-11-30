@@ -58,17 +58,23 @@ var at := -1  # the place you're at (-1: not on the map yet)
 var shop: Array = []  # [what, price, sold]
 
 # the fight
-var enemy := {}  # kind, def, hp, block, grow, move
+var enemies: Array = []  # 6 places (0-2 front, 3-5 back): {kind, def, hp, block, grow, move, shake} or null
+var target := -1  # the enemy picked
+var acted := false  # a box used this turn (no more rolling)
+var spent: Array = []  # dice used this turn (indices)
+var look := 0.0  # how far you look up from the table at the enemies (0 the table, 1 them)
+var look_to := 0.0
+var look_held := false
 var block := 0
 var card: Array = []  # {id, def, used, wrote}
 var rolls_left := 0
 var rolled := false
 var selected := ""
-var popups: Array = []  # [enemy or you, text, colour, time left]
+var popups: Array = []  # [enemy place (or -1: you), text, colour, time left]
 var sheet := 0.0  # upright: how far the scorecard is drawn up (0 tucked away, 1 all showing)
 var sheet_to := 0.0  # where it's sliding to
 var sheet_held := false  # a finger is dragging it
-var shake := {"enemy": 0.0, "you": 0.0}
+var shake := {"you": 0.0}
 
 # scripted (tests): dice values set directly
 var fixed_d6: Array = []
@@ -118,13 +124,19 @@ func _dev_args() -> void:
 				DisplayServer.window_set_size(Vector2i(648, 1152))
 			"--run":
 				new_run()
-			"--enemy":
+			"--fight":  # a group from Data.FIGHTS[1] (4-7th floors), by number
 				new_run()
-				_start_fight(v)
+				_start_fight(Data.FIGHTS[1][int(v)])
+			"--boss":
+				new_run()
+				_start_fight(Data.BOSS)
+			"--look":
+				look = float(v)
+				look_to = look
 			"--gear":  # left,right,accessory
 				var p := v.split(",")
 				gear = {"left": p[0], "right": p[1], "accessory": p[2] if p.size() > 2 else ""}
-				_start_fight(enemy.get("kind", "rat"))
+				_start_fight(Data.FIGHTS[0][0])
 			"--rest":
 				new_run()
 				bag = ["bow"]
@@ -290,11 +302,22 @@ func leave_shop() -> void:
 
 
 # ── A fight ────────────────────────────────────────────────────────────────────
+# Up to six enemies: places 0 1 2 the front row, 3 4 5 the back row behind
+# them. You can only pick an enemy in the front row - the back row once the
+# front row is down. A box's damage goes to the one picked (one), the whole
+# row you can reach (front), or the one picked and the one behind it (pierce).
 
-func _start_fight(kind: String) -> void:
+## group: [[kind, place], ...]
+func _start_fight(group: Array) -> void:
 	mode = "fight"
-	var def: Dictionary = Data.ENEMIES[kind]
-	enemy = {"kind": kind, "def": def, "hp": int(def.hp), "block": 0, "grow": 0, "move": 0}
+	enemies.clear()
+	for i in 6:
+		enemies.append(null)
+	for g in group:
+		var def: Dictionary = Data.ENEMIES[g[0]]
+		enemies[g[1]] = {"kind": g[0], "def": def, "hp": int(def.hp), "block": 0, "grow": 0, "move": 0, "shake": 0.0}
+	target = -1
+	_auto_target()
 	card.clear()
 	for e in Rules.card_for(gear, upgraded):
 		e.used = false
@@ -306,26 +329,86 @@ func _start_fight(kind: String) -> void:
 	if charms.has("knot"):
 		block += Data.CHARM_NUMBERS.knot
 		_kick("knot")
+	look_to = 0.0
 
 
 func _new_turn() -> void:
 	rolls_left = Data.PLAYER.rolls + count_of("rolls")
 	rolled = false
+	acted = false
+	spent.clear()
 	selected = ""
 	block = 0
 	_gamble_done = false
 	table.release_all()
 
 
-func intent() -> Array:
-	var moves: Array = enemy.def.moves
-	return moves[enemy.move % moves.size()]
+func alive(i: int) -> bool:
+	return i >= 0 and i < enemies.size() and enemies[i] != null and enemies[i].hp > 0
+
+
+func any_alive() -> bool:
+	for i in 6:
+		if alive(i):
+			return true
+	return false
+
+
+## The places you can hit now: the front row, or the back row once the front's down.
+func reachable_enemies() -> Array:
+	var front := [0, 1, 2].filter(func(i): return alive(i))
+	return front if not front.is_empty() else [3, 4, 5].filter(func(i): return alive(i))
+
+
+func pick_target(i: int) -> bool:
+	if not i in reachable_enemies():
+		return false
+	target = i
+	return true
+
+
+func _auto_target() -> void:
+	if not target in reachable_enemies():
+		var r := reachable_enemies()
+		target = r[0] if not r.is_empty() else -1
+
+
+## Who a box's damage lands on.
+func targets_for(def: Dictionary) -> Array:
+	_auto_target()
+	match def.get("target", "one"):
+		"front":
+			return reachable_enemies()
+		"pierce":
+			var out := [target]
+			if target < 3 and alive(target + 3):
+				out.append(target + 3)
+			return out
+	return [target] if target >= 0 else []
+
+
+func intent(i: int) -> Array:
+	var moves: Array = enemies[i].def.moves
+	return moves[enemies[i].move % moves.size()]
 
 
 # ── Your turn ──────────────────────────────────────────────────────────────────
+# Roll (up to three times, keeping dice on the shelf), then use boxes: each
+# takes the dice that make it (they go to the shelf, spent), so with the rest
+# you can use another - 3 3s and 2 2s: three of a kind AND a pair, or two
+# pairs. Once you've used a box, no more rolling. Tap the cup to end the turn
+# (it ends by itself when nothing more can be made).
 
 func can_roll() -> bool:
-	return mode == "fight" and not busy and rolls_left > 0 and table.state == "idle" and table.kept.size() < table.dice.size()
+	return mode == "fight" and not busy and not acted and rolls_left > 0 and table.state == "idle" and table.kept.size() < table.dice.size()
+
+
+## The cup tapped: roll if you can, else (having rolled) end the turn.
+func cup() -> void:
+	if can_roll():
+		roll()
+	elif mode == "fight" and rolled and not busy and table.state == "idle":
+		end_turn()
 
 
 func roll() -> void:
@@ -363,26 +446,36 @@ func _on_settled() -> void:
 		table.final_line_up(fixed_d6.is_empty())
 
 
-## Every die's number, the d20 too (it counts toward any pattern).
+func _value(i: int) -> int:
+	var d = table.dice[i]
+	if not fixed_d6.is_empty():
+		return int(d.get_meta("fixed", 1))
+	return d.read_value()
+
+
+## The dice not yet spent this turn (indices).
+func free_dice() -> Array:
+	var out := []
+	for i in table.dice.size():
+		if not i in spent:
+			out.append(i)
+	return out
+
+
+## Every unspent die's number, the d20 too (it counts toward any pattern).
 func dice_values() -> Array:
-	if not fixed_d6.is_empty():
-		var out := []
-		for d in table.dice:
-			out.append(int(d.get_meta("fixed", 1)))
-		return out
-	return table.values()
+	return free_dice().map(func(i): return _value(i))
 
 
+## The d20's number (0 if there's none, or it's spent).
 func d20() -> int:
-	if not fixed_d6.is_empty():
-		for d in table.dice:
-			if d.sides == 20:
-				return int(d.get_meta("fixed", 1))
-		return 0
-	return table.d20_value()
+	for i in free_dice():
+		if table.dice[i].sides == 20:
+			return _value(i)
+	return 0
 
 
-## What a box would do now (-1: its pattern isn't on the dice). The
+## What a box would do with the dice left (-1: its pattern isn't there). The
 ## whetstone's +2 on the pair row counts.
 func preview(entry: Dictionary) -> int:
 	var n := Rules.amount(entry.def, dice_values(), d20())
@@ -392,16 +485,17 @@ func preview(entry: Dictionary) -> int:
 
 
 func toggle_keep(d) -> void:
-	if mode == "fight" and rolled and rolls_left > 0 and not busy:
+	if mode == "fight" and rolled and not acted and rolls_left > 0 and not busy:
 		table.toggle_keep(d)
 
 
-## A box tapped: the first tap picks it, the same one again uses it.
+## A box tapped: the first tap picks it, the same one again uses it (if the
+## dice left make its pattern).
 func tap_box(id: String) -> void:
 	if mode != "fight" or busy or not rolled or table.state != "idle":
 		return
 	var entry := _entry(id)
-	if entry.is_empty() or entry.used:
+	if entry.is_empty() or entry.used or preview(entry) < 0:
 		return
 	if selected != id:
 		selected = id
@@ -416,33 +510,59 @@ func _entry(id: String) -> Dictionary:
 	return {}
 
 
+## Which dice make up these numbers: the d20 for its own patterns, otherwise
+## the first unspent die showing each number (the d20 last).
+func _dice_for(values: Array, need: String) -> Array:
+	var free := free_dice()
+	if need in ["twenty", "d20", "d20_top"]:
+		return free.filter(func(i): return table.dice[i].sides == 20).slice(0, 1)
+	free.sort_custom(func(a, b): return table.dice[a].sides != 20 and table.dice[b].sides == 20)
+	var out := []
+	for v in values:
+		for i in free:
+			if not i in out and _value(i) == v:
+				out.append(i)
+				break
+	return out
+
+
 func use_box(id: String) -> void:
 	var e := _entry(id)
 	var n := preview(e)
-	e.used = not e.def.get("always", false)  # an always box stays, ready for next turn
-	e.wrote = maxi(n, 0)
+	if n < 0:
+		return
+	var used: Array = Rules.used(e.def.need, dice_values(), d20())
+	var dice: Array = _dice_for(used, e.def.need)
+	e.used = not e.def.get("always", false)  # an always box stays, ready to use again
+	e.wrote = n
 	selected = ""
 	sheet_to = 0.0
+	acted = true
 	if n > 0:
 		if id == "pair" and charms.has("whetstone"):
 			_kick("whetstone")
 		match e.def.effect:
 			"damage":
-				hit_enemy(n)
+				for t in targets_for(e.def):
+					hit_enemy(t, n)
 			"block":
 				block += n
-				_pop("you", "+%d" % n, Color(0.55, 0.7, 0.85))
+				_pop(-1, "+%d" % n, Color(0.55, 0.7, 0.85))
 			"heal":
 				_heal(n)
-		_passives(Rules.used(e.def.need, dice_values(), d20()))
+		_passives(used)
+	spent.append_array(dice)
+	table.spend(dice)
 	if card.all(func(x): return x.used or x.def.get("always", false)):  # a full card: fresh again
 		for x in card:
 			x.used = false
 			x.wrote = 0
-	if enemy.hp <= 0:
+	if not any_alive():
 		_enemy_down()
 		return
-	_enemy_turn()
+	_auto_target()
+	if free_dice().is_empty() or not card.any(func(x): return not x.used and preview(x) >= 0):  # nothing more to make
+		end_turn()
 
 
 ## What charms and the herb pouch do after a box that did something, with
@@ -459,7 +579,9 @@ func _passives(used: Array) -> void:
 		block += ones * Data.CHARM_NUMBERS.iron_ring
 		_kick("iron_ring")
 	if charms.has("snake_eyes") and dice_values().filter(func(v): return v == 1).size() >= 2:
-		hit_enemy(Data.CHARM_NUMBERS.snake_eyes)
+		_auto_target()
+		if target >= 0:
+			hit_enemy(target, Data.CHARM_NUMBERS.snake_eyes)
 		_kick("snake_eyes")
 
 
@@ -467,43 +589,62 @@ func _heal(n: int) -> void:
 	var before := hp
 	hp = mini(max_hp, hp + n)
 	if hp > before:
-		_pop("you", "+%d" % (hp - before), Color(0.5, 0.8, 0.45))
+		_pop(-1, "+%d" % (hp - before), Color(0.5, 0.8, 0.45))
 
 
 func _kick(charm: String) -> void:
 	charm_kick[charm] = 0.4
 
 
-func hit_enemy(n: int) -> void:
-	var soak := mini(enemy.block, n)
-	enemy.block -= soak
-	enemy.hp -= n - soak
-	shake.enemy = 0.25
-	_pop("enemy", "-%d" % (n - soak), Pal.RED if n > soak else Color(0.55, 0.7, 0.85))
+func hit_enemy(i: int, n: int) -> void:
+	if not alive(i):
+		return
+	var e: Dictionary = enemies[i]
+	var soak := mini(e.block, n)
+	e.block -= soak
+	e.hp = maxi(0, e.hp - (n - soak))
+	e.shake = 0.25
+	_pop(i, "-%d" % (n - soak), Pal.RED if n > soak else Color(0.55, 0.7, 0.85))
 
 
-# ── The enemy's turn ───────────────────────────────────────────────────────────
+func end_turn() -> void:
+	if mode != "fight" or busy or not rolled:
+		return
+	_enemy_turn()
+
+
+# ── The enemies' turn ──────────────────────────────────────────────────────────
 
 func _enemy_turn() -> void:
 	busy = true
-	if fixed_d6.is_empty():
-		await get_tree().create_timer(ENEMY_BEAT).timeout
-	enemy.block = 0
-	var m := intent()
-	match m[0]:
-		"attack":
-			var n: int = m[1] + enemy.grow
-			var soak := mini(block, n)
-			block -= soak
-			hp -= n - soak
-			if n - soak > 0:
-				shake.you = 0.25
-			_pop("you", "-%d" % (n - soak), Pal.RED)
-		"block":
-			enemy.block = m[1]
-		"grow":
-			enemy.grow += m[1]
-	enemy.move += 1
+	selected = ""
+	for i in 6:
+		if not alive(i):
+			continue
+		if fixed_d6.is_empty():
+			await get_tree().create_timer(ENEMY_BEAT).timeout
+			if mode != "fight":
+				return
+		var e: Dictionary = enemies[i]
+		e.block = 0
+		var m := intent(i)
+		match m[0]:
+			"attack":
+				var n: int = m[1] + e.grow
+				var soak := mini(block, n)
+				block -= soak
+				hp -= n - soak
+				if n - soak > 0:
+					shake.you = 0.25
+				_pop(-1, "-%d" % (n - soak), Pal.RED)
+				e.shake = 0.2
+			"block":
+				e.block = m[1]
+			"grow":
+				e.grow += m[1]
+		e.move += 1
+		if hp <= 0:
+			break
 	busy = false
 	if hp <= 0:
 		hp = 0
@@ -522,7 +663,7 @@ func _enemy_down() -> void:
 	var got: int = Data.GOLD.elite if elite else Data.GOLD.fight
 	got += randi_range(0, Data.GOLD.spread)
 	gold += got
-	_pop("you", "+%d GOLD" % got, Pal.GOLD)
+	_pop(-1, "+%d GOLD" % got, Pal.GOLD)
 	if elite:  # an elite always gives a charm
 		var new_charms: Array = Data.CHARMS.keys().filter(func(c): return not charms.has(c))
 		if not new_charms.is_empty():
@@ -594,8 +735,8 @@ func unequip(slot: String) -> void:
 		gear[slot] = ""
 
 
-## A number rising off the enemy's card or your health ("enemy" / "you").
-func _pop(at: String, text: String, col: Color) -> void:
+## A number rising off an enemy (its place) or your health (-1).
+func _pop(at: int, text: String, col: Color) -> void:
 	popups.append([at, text, col, 0.8])
 
 
@@ -605,6 +746,12 @@ func _process(delta: float) -> void:
 		set_layout(_upright_now())
 	for k in shake:
 		shake[k] = maxf(0.0, shake[k] - delta)
+	for e in enemies:
+		if e != null:
+			e.shake = maxf(0.0, e.shake - delta)
+	if not look_held:
+		look = move_toward(look, look_to, delta * 4.0)
+	table.set_look(look_shift())
 	for k in charm_kick:
 		charm_kick[k] = maxf(0.0, charm_kick[k] - delta)
 	if not sheet_held:
@@ -624,6 +771,11 @@ func _notification(what: int) -> void:
 
 
 # ── Turning the phone ──────────────────────────────────────────────────────────
+
+## How far everything on the table has slid down, looking up at the stage (px).
+func look_shift() -> float:
+	return roundf(look * (float(L.stage) - float(L.strip)))
+
 
 ## Whether to lay the table out upright: the screen is taller than wide.
 func _upright_now() -> bool:

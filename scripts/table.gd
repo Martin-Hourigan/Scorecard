@@ -21,11 +21,13 @@ var camera: Camera3D
 var sfx  # the dice sounds
 var dice: Array = []  # Die nodes, d6s first then the d20
 var kept := {}  # die -> true while kept on the shelf
+var spent := {}  # die -> true once used this turn (on the shelf, dimmed)
 var state := "idle"  # idle, rolling, lining
 var _still := 0.0
 var _roll_t := 0.0
 var _seq := 0
 var order: Array = []  # die indices, in the order they sit along the row
+var _line_tw: Tween
 var TRAY := Rect2()  # where the dice roll (screen px), from the layout
 var SHELF := Rect2()  # where kept dice wait
 var _half := Vector2(192, 108)  # the middle of the screen
@@ -153,6 +155,7 @@ func set_dice(spec: Array) -> void:
 		d.queue_free()
 	dice.clear()
 	kept.clear()
+	spent.clear()
 	state = "idle"
 	order.clear()
 	for i in spec.size():
@@ -223,8 +226,28 @@ func toggle_keep(d) -> void:
 	line_up(0.15)
 
 
+## Looking up at the enemies: the camera slides up the table by `shift` px.
+func set_look(shift: float) -> void:
+	if camera != null:
+		camera.position.z = -shift / PPU
+
+
+## Dice used this turn: to the shelf, dimmed.
+func spend(indices: Array) -> void:
+	for i in indices:
+		var d = dice[i]
+		spent[d] = true
+		kept.erase(d)
+		d.set_dim(true)
+	line_up(0.2)
+
+
 func release_all() -> void:
 	kept.clear()
+	for d in spent:
+		if is_instance_valid(d):
+			d.set_dim(false)
+	spent.clear()
 	order.clear()
 	for i in dice.size():
 		order.append(i)
@@ -337,15 +360,18 @@ func _on_hit(other: Node, d) -> void:
 
 ## Every die to its place (row or shelf), its result facing the camera.
 func line_up(dur: float) -> void:
+	if _line_tw != null and _line_tw.is_valid() and _line_tw.is_running():
+		_line_tw.custom_step(9999.0)  # a newer line-up wins: the old slide jumps to its end (and says it's finished)
 	var tw: Tween = null
 	for i in dice.size():
 		var d = dice[i]
-		var to := Transform3D(d.show_basis(camera.global_basis), _slot(i, kept.has(d)))
+		var to := Transform3D(d.show_basis(camera.global_basis), _slot(i, kept.has(d) or spent.has(d)))
 		if dur <= 0.0:
 			d.global_transform = to
 			continue
 		if tw == null:
 			tw = create_tween().set_parallel(true)
+			_line_tw = tw
 		tw.tween_property(d, "global_transform", to, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	if tw != null:
 		await tw.finished

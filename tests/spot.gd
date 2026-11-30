@@ -34,6 +34,7 @@ func _run() -> void:
 	await _keep()
 	await _finds_and_end()
 	await _charms()
+	await _enemies()
 	await _upright()
 	print("SPOT %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails else 0)
@@ -64,10 +65,11 @@ func _rules() -> void:
 	for e in card:
 		by[e.id] = e
 	check(card.size() == Data.ROWS.size() + 2, "the card: a row per pattern, plus the talisman's two", str(card.size()))
-	check(by.pair.def.name == "Slash" and by.pair.item == "sword" and by.pair.def.get("always", false), "  the sword makes the pair a Slash (still always there)")
+	check(by.pair.def.name == "Strike" and by.pair.item == "sword" and by.pair.def.add == 3 and by.pair.def.get("always", false), "  the sword ENHANCES the fighter's pair (Strike +3, still always there)")
+	check(by.three.def.name == "Cleave" and by.three.def.target == "front", "  ...and CHANGES 3 same to Cleave (the front row)")
 	check(by.run2.def.name == "Block" and by.run2.item == "shield", "  the shield makes 2 in a row a Block")
 	check(by.two_pair.item == "" and by.two_pair.def.name == Data.STANDARD.two_pair.name, "  rows nothing changes stay standard")
-	check(Rules.amount(by.pair.def, [5, 5, 1, 2, 3], 0) == 13, "  Slash on a pair of 5s: 10 + 3")
+	check(Rules.amount(by.pair.def, [5, 5, 1, 2, 3], 0) == 13, "  Strike+3 on a pair of 5s: 13")
 	var gs := Rules.card_for({"left": "", "right": "greatsword", "accessory": ""})
 	var changed := gs.filter(func(e): return e.item == "greatsword").size()
 	check(changed == 4 and gs.size() == Data.ROWS.size(), "a greatsword (two hands) changes four rows", str(changed))
@@ -79,7 +81,7 @@ func _rules() -> void:
 ## The real thing: physical dice thrown, settled, read and lined up.
 func _physics_roll() -> void:
 	g.new_run()
-	g._start_fight("rat")
+	g._start_fight([["rat", 1]])
 	await frames(5)
 	g.roll()
 	var t := 0
@@ -126,46 +128,72 @@ func _physics_roll() -> void:
 
 func _turns() -> void:
 	g.new_run()
-	g._start_fight("rat")
+	g._start_fight([["rat", 1]])
 	await frames(2)
+	var rat: Dictionary = g.enemies[1]
+	rat.hp = 99
 	g.fixed_d6 = [5, 5, 2, 1, 3]
 	g.fixed_d20 = 7
-	var ehp: int = g.enemy.hp
 	g.tap_box("pair")
 	check(g.selected == "", "no box before rolling")
 	g.roll()
 	g.tap_box("pair")
-	check(g.selected == "pair" and g.enemy.hp == ehp, "a box tapped: picked, not used yet")
+	check(g.selected == "pair" and rat.hp == 99, "a box tapped: picked, not used yet")
 	g.tap_box("pair")
-	check(g.enemy.hp == ehp - 13, "  again: used - the sword's Slash on two 5s hits for 13", str(ehp - g.enemy.hp))
-	check(not g._entry("pair").used, "  the pair is always there: not crossed out")
-	var m: Array = g.enemy.def.moves[0]
-	check(g.hp == Data.PLAYER.hp - m[1], "the rat bites as it showed", str(g.hp))
-	check(g.rolls_left == Data.PLAYER.rolls and not g.rolled, "a new turn: rolls back, roll first")
-	var hp_before: int = g.hp
+	check(rat.hp == 99 - 13, "  again: used - the fighter's Strike, the sword's +3, on two 5s: 13", str(99 - rat.hp))
+	check(not g._entry("pair").used and g.spent.size() == 2, "  the pair is always there; its two dice are spent")
+	check(not g.can_roll() and g.mode == "fight" and not g.busy, "  no more rolling, but the turn goes on")
+	g.tap_box("run2")
+	g.tap_box("run2")
+	check(g.block == 10 and g.spent.size() == 4, "  with the dice left (2, 1, 3, the d20's 7): the shield's Block on 2 and 3, twice: 10", str(g.block))
+	g.cup()
+	check(g.mode == "fight" and g.rolls_left == Data.PLAYER.rolls and not g.rolled, "  the cup: the turn ends, the rat bites, a new turn")
+	check(g.hp == Data.PLAYER.hp, "  the block soaked the bite", str(g.hp))
+	# three 3s and two 2s: three of a kind AND a pair, or two pairs
+	g.fixed_d6 = [3, 3, 3, 2, 2]
 	g.roll()
-	g.tap_box("run2")
-	g.tap_box("run2")
-	check(g.hp == hp_before - maxi(0, g.enemy.def.moves[1][1] - 10), "the shield's Block (2 and 3, twice) soaks the next bite", str(g.hp))
+	g.tap_box("three")
+	g.tap_box("three")
+	check(g._entry("three").used and g.spent.size() == 3, "3 3s and 2 2s: three of a kind (crossed out)...")
+	g.tap_box("pair")
+	g.tap_box("pair")
+	check(g.spent.size() == 5, "  ...and a pair with the 2s, the same turn")
+	g.tap_box("d20")
+	g.tap_box("prayer")
+	g.tap_box("prayer")
+	check(g.rolls_left == Data.PLAYER.rolls and not g.rolled, "  the d20 on Prayer too: every die spent, the turn ends by itself")
+	g.fixed_d6 = [3, 3, 3, 2, 2]
+	g.roll()
+	g.tap_box("two_pair")
+	g.tap_box("two_pair")
+	check(g._entry("two_pair").used and g.spent.size() == 4, "  or two pairs")
+	g.cup()
+	check(not g.rolled, "  the cup, once you've used a box: ends the turn")
+	g.fixed_d6 = [1, 2, 4, 5, 6]
 	g.roll()
 	g.tap_box("five")
 	g.tap_box("five")
-	check(g._entry("five").used and g._entry("five").wrote == 0, "a box that doesn't fit: crossed out for nothing")
-	# fill the rest of the card: it comes back fresh
+	check(not g._entry("five").used, "a box whose pattern isn't there can't be used")
+	g.cup()
+	g.cup()
+	check(g.rolls_left < Data.PLAYER.rolls, "  the cup rolls while you can")
+	g.end_turn()
+	# fill the card: it comes back fresh
 	g.hp = 999
+	g.fixed_d6 = [6, 6, 6, 6, 6]
 	for e in g.card.duplicate():
-		if not e.used:
-			g.roll()
-			g.tap_box(e.id)
-			g.tap_box(e.id)
-			if g.mode != "fight":
-				break
-	check(g.mode != "fight" or g.card.all(func(x): return not x.used), "every box crossed out: a fresh card")
+		e.used = true
+	g._entry("three").used = false
+	g.roll()
+	g.tap_box("three")
+	g.tap_box("three")
+	check(g.card.all(func(x): return not x.used), "every box crossed out: a fresh card")
+	g.end_turn()
 
 
 func _keep() -> void:
 	g.new_run()
-	g._start_fight("rat")
+	g._start_fight([["rat", 1]])
 	await frames(2)
 	g.fixed_d6 = []
 	g.roll()
@@ -212,7 +240,7 @@ func _upright() -> void:
 	g.fixed_d6 = []
 	g.follow_screen = false
 	g.new_run()
-	g._start_fight("rat")
+	g._start_fight([["rat", 1]])
 	g.set_layout(true)
 	await frames(3)
 	check(Vector2(root.content_scale_size) == Vector2(216, 384), "upright: a 216x384 screen")
@@ -332,11 +360,14 @@ func _finds_and_end() -> void:
 	check(g.mode == "fight" and g.at == first, "  a first-floor place tapped: its fight")
 	g.fixed_d6 = [6, 6, 6, 6, 6]
 	g.fixed_d20 = 20
-	g.enemy.hp = 1
+	for e in g.enemies:
+		if e != null:
+			e.hp = 1
+	g.fixed_d6 = [1, 2, 3, 4, 5]
 	var gold0: int = g.gold
 	g.roll()
-	g.tap_box("pair")
-	g.tap_box("pair")
+	g.tap_box("large")
+	g.tap_box("large")
 	check(g.mode == "reward" and g.finds.size() == 3 and g.gold > gold0, "an enemy down: gold, and three finds to pick from", "%s +%d" % [g.finds, g.gold - gold0])
 	var f: String = g.finds[0]
 	g.take(f)
@@ -387,7 +418,7 @@ func _finds_and_end() -> void:
 	g.hud.tap(sword_row[1].get_center())
 	check(g.upgraded == ["sword"] and g.mode == "equip" and not "sword" in g.upgradable(), "  again: upgraded (and only once)", str(g.upgraded))
 	var card := Rules.card_for(g.gear, g.upgraded)
-	check(card[0].def.name == "Slash" and Rules.amount(card[0].def, [5, 5, 1, 2, 3], 0) == 15, "  Sword+: Slash on two 5s, 10 + 5", str(Rules.amount(card[0].def, [5, 5, 1, 2, 3], 0)))
+	check(card[0].def.name == "Strike" and Rules.amount(card[0].def, [5, 5, 1, 2, 3], 0) == 15, "  Sword+: Strike +5 on two 5s: 15", str(Rules.amount(card[0].def, [5, 5, 1, 2, 3], 0)))
 	check(Rules.dice_for({"left": "dagger", "right": "", "accessory": ""}, 0, ["dagger"]).all(func(d): return d[0] == 6), "  Dagger+: no d4 any more")
 	var tcard := Rules.card_for({"left": "", "right": "", "accessory": "talisman"}, ["talisman"])
 	var smite: Dictionary = tcard.filter(func(e): return e.id == "smite")[0]
@@ -409,19 +440,26 @@ func _finds_and_end() -> void:
 	g.done_equipping()
 	g.at = g.places.find(g.places.filter(func(p): return p.floor == Data.MAP.floors - 1)[0])
 	g.travel(g.places.size() - 1)
-	check(g.mode == "fight" and g.enemy.kind == Data.BOSS, "the top: the boss")
-	g.enemy.hp = 1
+	check(g.mode == "fight" and g.enemies[1].kind == "ogre", "the top: the boss")
+	for e in g.enemies:
+		if e != null:
+			e.hp = 1
+	g.fixed_d6 = [1, 2, 3, 4, 5]
 	g.roll()
-	g.tap_box("pair")
-	g.tap_box("pair")
+	g.tap_box("large")
+	g.tap_box("large")
+	g.end_turn()
+	g.fixed_d6 = [6, 6, 6, 2, 3]
+	g.roll()
+	g.tap_box("three")
+	g.tap_box("three")
 	check(g.mode == "over" and g.won, "the boss down: the run is won")
 	g.new_run()
 	g.travel(g.reachable()[0])
 	g.hp = 1
 	g.fixed_d6 = [1, 2, 4, 5, 6]
 	g.roll()
-	g.tap_box("five")
-	g.tap_box("five")
+	g.end_turn()
 	await frames(2)
 	check(g.mode == "over" and not g.won, "your health gone: you fell")
 
@@ -440,13 +478,14 @@ func _use(id: String, d6: Array, d20 := 7) -> void:
 
 func _charms() -> void:
 	g.new_run()
-	g._start_fight("ogre")
+	g._start_fight([["ogre", 1]])
 	await frames(2)
 	g.fixed_d6 = [5, 5, 2, 1, 3]
 	g.charms = ["whetstone"]
-	var ehp: int = g.enemy.hp
+	var ehp: int = g.enemies[1].hp
 	_use("pair", [5, 5, 2, 1, 3])
-	check(ehp - g.enemy.hp == 15, "whetstone: the pair row +2 (Slash on 5s: 13 + 2)", str(ehp - g.enemy.hp))
+	check(ehp - g.enemies[1].hp == 15, "whetstone: the pair row +2 (Strike on 5s: 13 + 2)", str(ehp - g.enemies[1].hp))
+	g.end_turn()
 	g.charms = ["mending"]
 	g.hp = 10
 	g._passives([5, 6, 2])
@@ -459,11 +498,13 @@ func _charms() -> void:
 	g.fixed_d6 = [1, 1, 4, 5, 6]
 	g.rolls_left = 3
 	g.roll()
-	ehp = g.enemy.hp
-	g.enemy.block = 0
+	ehp = g.enemies[1].hp
+	g.enemies[1].block = 0
 	g._passives([4, 5])
-	check(ehp - g.enemy.hp == 4, "snake eyes: two 1s on the table, +4 damage", str(ehp - g.enemy.hp))
+	check(ehp - g.enemies[1].hp == 4, "snake eyes: two 1s on the table, +4 damage", str(ehp - g.enemies[1].hp))
+	g.end_turn()
 	g.charms = ["gambler"]
+	g.busy = false
 	g._new_turn()
 	g.fixed_d6 = [6, 2, 3, 1, 1]
 	g.roll()
@@ -471,7 +512,7 @@ func _charms() -> void:
 	g.roll()
 	check(g.rolls_left == 2, "  only on the first throw", str(g.rolls_left))
 	g.charms = ["knot"]
-	g._start_fight("rat")
+	g._start_fight([["rat", 1]])
 	check(g.block == 5, "lucky knot: start the fight with 5 block", str(g.block))
 	g.charms = []
 	g.gear.accessory = "herbs"
@@ -484,9 +525,71 @@ func _charms() -> void:
 	g.charms = []
 	g.at = g.places.find(g.places.filter(func(p): return p.kind == "elite" or p.floor == 2)[0])
 	g.places[g.at].kind = "elite"
-	g._start_fight("knight")
-	g.enemy.hp = 1
+	g._start_fight([["knight", 1]])
+	g.enemies[1].hp = 1
 	_use("pair", [6, 6, 1, 2, 3])
 	check(g.charms.size() == 1 and g.mode == "reward" and g.finds.all(func(f): return not Data.CHARMS.has(f)), "an elite: a charm for sure, then equipment to pick from", "%s %s" % [g.charms, g.finds])
 	g._open_shop()
 	check(g.shop.filter(func(x): return Data.CHARMS.has(x[0])).size() == 2, "the shop sells two charms")
+
+
+
+## Six places: who you can reach, and what a box's damage lands on.
+func _enemies() -> void:
+	g.new_run()
+	g._start_fight([["rat", 0], ["rat", 1], ["rat", 2], ["archer", 3], ["archer", 4]])
+	await frames(2)
+	for e in g.enemies:
+		if e != null:
+			e.hp = 50
+	check(g.reachable_enemies() == [0, 1, 2], "the front row's up: only it can be picked", str(g.reachable_enemies()))
+	check(not g.pick_target(4) and g.pick_target(1) and g.target == 1, "  the back row can't be picked; the front can")
+	var one := {"target": "one"}
+	var front := {"target": "front"}
+	var pierce := {"target": "pierce"}
+	check(g.targets_for(one) == [1] and g.targets_for(front) == [0, 1, 2] and g.targets_for(pierce) == [1, 4], "  one: the picked; front row: all three; pierce: the picked and the one behind", "%s %s %s" % [g.targets_for(one), g.targets_for(front), g.targets_for(pierce)])
+	g.pick_target(2)
+	check(g.targets_for(pierce) == [2], "  pierce with nobody behind: just the one")
+	for i in [0, 1, 2]:
+		g.enemies[i].hp = 0
+	check(g.reachable_enemies() == [3, 4] and g.targets_for(one) == [3], "the front row down: the back row can be picked", str(g.reachable_enemies()))
+	# a box with a front-row target hits each of them
+	g._start_fight([["rat", 0], ["rat", 2], ["archer", 4]])
+	for e in g.enemies:
+		if e != null:
+			e.hp = 50
+	g.fixed_d6 = [1, 2, 3, 4, 5]
+	g.fixed_d20 = 7
+	g.roll()
+	g.tap_box("large")
+	g.tap_box("large")
+	var hits: Array = g.enemies.map(func(e): return 50 - e.hp if e != null else -1)
+	check(hits[0] == Data.STANDARD.large.add and hits[2] == Data.STANDARD.large.add and hits[4] == 0, "5 in a row (Onslaught, the front row): both rats hit, the archer behind not", str(hits))
+	# every enemy has its turn
+	g.end_turn()
+	await frames(2)
+	var after: Array = g.enemies.map(func(e): return e.move if e != null else -1)
+	check(after[0] == 1 and after[2] == 1 and after[4] == 1, "the enemies' turn: each one acts", str(after))
+	# looking up at the stage
+	g.look = 0.0
+	g.look_to = 1.0
+	await frames(30)
+	check(g.look == 1.0 and g.look_shift() > 0 and g.hud.shift() == g.look_shift(), "looking up: the table slides down, the stage shows", str(g.look_shift()))
+	var p: Vector2 = g.hud.standee(2).get_center()
+	g.hud._input(_touch(p, true))
+	g.hud._input(_touch(p, false))
+	check(g.target == 2, "  a standee tapped: picked")
+	g.look_to = 0.0
+	await frames(30)
+	p = g.hud.plate(0).get_center()
+	g.hud._input(_touch(p, true))
+	g.hud._input(_touch(p, false))
+	check(g.target == 0 and g.look == 0.0, "  looking down at the table: its plate along the top picks it too")
+
+
+func _touch(p: Vector2, down: bool) -> InputEventScreenTouch:
+	var t := InputEventScreenTouch.new()
+	t.index = 9
+	t.pressed = down
+	t.position = p
+	return t
