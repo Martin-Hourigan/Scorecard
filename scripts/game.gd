@@ -410,12 +410,14 @@ func can_roll() -> bool:
 	return mode == "fight" and not busy and not acted and rolls_left > 0 and table.state == "idle" and table.kept.size() < table.dice.size()
 
 
-## The cup tapped: roll if you can, else (having rolled) end the turn.
+## The cup tapped: roll (if you can).
 func cup() -> void:
 	if can_roll():
 		roll()
-	elif mode == "fight" and rolled and not busy and table.state == "idle":
-		end_turn()
+
+
+func can_end_turn() -> bool:
+	return mode == "fight" and rolled and not busy and table.state == "idle"
 
 
 func roll() -> void:
@@ -626,7 +628,7 @@ func hit_enemy(i: int, n: int) -> void:
 
 
 func end_turn() -> void:
-	if mode != "fight" or busy or not rolled:
+	if not can_end_turn():
 		return
 	_enemy_turn()
 

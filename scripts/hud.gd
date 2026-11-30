@@ -21,6 +21,10 @@ var _sheet_id := -1  # the touch on the scorecard sheet (upright)
 var _sheet_from := Vector2.ZERO
 var _sheet_start := 0.0
 var _sheet_moved := false
+var _look_id := -1  # a touch outside the tray: a drag looks up or down, a tap taps
+var _look_from := Vector2.ZERO
+var _look_start := 0.0
+var _look_moved := false
 
 
 ## In a fight (and its finds, and its end) the screen is the stage above and
@@ -50,14 +54,32 @@ func _input(e: InputEvent) -> void:
 				_sheet_start = game.sheet
 				_sheet_moved = false
 			elif _on_table_view() and not _in_play_area(e.position):
-				_tap_outside(e.position)
+				_look_id = e.index
+				_look_from = e.position
+				_look_start = game.look
+				_look_moved = false
 			else:
 				tap(local)
+		elif e.index == _look_id:
+			_look_id = -1
+			game.look_held = false
+			if _look_moved:  # let go of a drag: it settles up or down
+				game.look_to = 1.0 if game.look > (0.3 if _look_start < 0.5 else 0.7) else 0.0
+			else:
+				_tap_outside(e.position)
 		elif e.index == _sheet_id:
 			_sheet_release(e.position)
 		get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and e.pressed and _on_table_view() and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		game.look_to = 1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 0.0  # the mouse wheel swaps too
+		get_viewport().set_input_as_handled()
+	elif e is InputEventScreenDrag and e.index == _look_id:
+		if _look_from.distance_to(e.position) > 4.0:
+			_look_moved = true
+			game.look_held = true
+		if _look_moved:
+			var travel: float = float(game.L.stage) - float(game.L.strip)
+			game.look = clampf(_look_start + (e.position.y - _look_from.y) / travel, 0.0, 1.0)
 		get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag and e.index == _sheet_id:
 		if _sheet_from.distance_to(e.position) > 4.0:
@@ -206,6 +228,9 @@ func tap(p: Vector2) -> void:
 		"rest":
 			_tap_rest(p)
 		"fight":
+			if game.L.end.grow(2).has_point(p):
+				game.end_turn()
+				return
 			var d = game.table.die_at(p)
 			if d != null:
 				game.toggle_keep(d)
@@ -425,7 +450,7 @@ func _draw_you() -> void:
 	var off := Vector2(roundf(sin(game.shake.you * 60.0) * 2.0), 0) if game.shake.you > 0.0 else Vector2.ZERO
 	var r := Rect2(game.L.you.position + off, game.L.you.size)
 	var cup: Rect2 = game.L.cup
-	var ending: bool = game.mode == "fight" and game.rolled and not game.can_roll() and not game.busy
+
 	_paper(r)
 	# a heart and your health
 	var h := r.position + Vector2(5, 7)
@@ -439,6 +464,17 @@ func _draw_you() -> void:
 	if game.block > 0:
 		_shield(r.position + Vector2(48, 6), game.block)
 	_draw_charms()
+	# END TURN: a paper button by the cup, inked in when you can
+	var er: Rect2 = game.L.end
+	var can_end: bool = game.can_end_turn()
+	_paper(er, Pal.PAPER if can_end else Pal.PAPER_DARK)
+	if can_end and game.acted:
+		draw_rect(er.grow(1), Pal.RED, false, 1.0)
+	if er.size.x >= 50:
+		_text_mid(er.get_center().x, er.position.y + er.size.y * 0.5 - 2, "END TURN", Pal.INK if can_end else Pal.PENCIL)
+	else:
+		_text_mid(er.get_center().x, er.position.y + 4, "END", Pal.INK if can_end else Pal.PENCIL)
+		_text_mid(er.get_center().x, er.position.y + 12, "TURN", Pal.INK if can_end else Pal.PENCIL)
 	# the cup, with a notch for each roll left
 	var can: bool = game.can_roll()
 	var leather := Color(0.36, 0.22, 0.14) if can else Color(0.24, 0.16, 0.11)
@@ -449,8 +485,6 @@ func _draw_you() -> void:
 	for band in [8, cup.size.y - 9]:
 		for x in range(int(cup.position.x + 3), int(cup.end.x - 3), 3):
 			draw_rect(Rect2(Vector2(x, cup.position.y + band), Vector2(2, 1)), Color(0.86, 0.7, 0.42))
-	if ending:  # face down: tap to end your turn
-		draw_rect(Rect2(cup.position + Vector2(2, cup.size.y - 10), Vector2(cup.size.x - 4, 3)), Pal.RED)
 	var rolls: int = Data.PLAYER.rolls + game.count_of("rolls")
 	for i in rolls:
 		var lit: bool = i < game.rolls_left
@@ -1145,7 +1179,7 @@ func _pick_mark(tip: Vector2) -> void:
 func _draw_swap() -> void:
 	var r: Rect2 = game.L.swap
 	_paper(r)
-	var up: bool = game.look_to < 0.5  # at the table: the arrow points up to them
+	var up: bool = game.look < 0.5  # at the table: the arrow points up to them
 	var c := r.get_center().round()
 	for k in 5:
 		var y := -3 + k if up else 3 - k

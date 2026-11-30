@@ -146,8 +146,8 @@ func _turns() -> void:
 	g.tap_box("run2")
 	g.tap_box("run2")
 	check(g.block == 10 and g.spent.size() == 4, "  with the dice left (2, 1, 3, the d20's 7): the shield's Block on 2 and 3, twice: 10", str(g.block))
-	g.cup()
-	check(g.mode == "fight" and g.rolls_left == Data.PLAYER.rolls and not g.rolled, "  the cup: the turn ends, the rat bites, a new turn")
+	g.end_turn()
+	check(g.mode == "fight" and g.rolls_left == Data.PLAYER.rolls and not g.rolled, "  END TURN: the rat bites, a new turn")
 	check(g.hp == Data.PLAYER.hp, "  the block soaked the bite", str(g.hp))
 	# three 3s and two 2s: three of a kind AND a pair, or two pairs
 	g.fixed_d6 = [3, 3, 3, 2, 2]
@@ -167,16 +167,16 @@ func _turns() -> void:
 	g.tap_box("two_pair")
 	g.tap_box("two_pair")
 	check(g._entry("two_pair").used and g.spent.size() == 4, "  or two pairs")
-	g.cup()
-	check(not g.rolled, "  the cup, once you've used a box: ends the turn")
+	g.hud.tap(g.L.end.get_center())
+	check(not g.rolled, "  the END TURN button ends the turn")
 	g.fixed_d6 = [1, 2, 4, 5, 6]
 	g.roll()
 	g.tap_box("five")
 	g.tap_box("five")
 	check(not g._entry("five").used, "a box whose pattern isn't there can't be used")
+	var r0: int = g.rolls_left
 	g.cup()
-	g.cup()
-	check(g.rolls_left < Data.PLAYER.rolls, "  the cup rolls while you can")
+	check(g.rolls_left == r0 - 1, "  the cup rolls while you can")
 	g.end_turn()
 	# fill the card: it comes back fresh
 	g.hp = 999
@@ -604,6 +604,18 @@ func _enemies() -> void:
 	check(g.table.lifted.size() == 2 and pair_dice.all(func(i): return g.table.lifted.has(g.table.dice[i])), "  its two dice hop up in the tray")
 	g.tap_box("run2")
 	check(g.table.lifted.size() == 2 and not g.table.lifted.has(g.table.dice[pair_dice[0]]) or g.box_dice(g._entry("run2")).has(pair_dice[0]), "  another box picked: its dice instead")
+	# dragging anywhere but the tray still looks up or down
+	g.look = 0.0
+	g.look_to = 0.0
+	var from: Vector2 = g.L.you.get_center()
+	g.hud._input(_touch(from, true))
+	for k in 6:
+		var d := InputEventScreenDrag.new()
+		d.index = 9
+		d.position = from + Vector2(0, (k + 1) * 15)
+		g.hud._input(d)
+	g.hud._input(_touch(from + Vector2(0, 90), false))
+	check(g.look_to == 1.0, "dragged down from your health: you look up too")
 	# the swap button flips the view; a fight starts looking at the enemies
 	g._start_fight([["rat", 0], ["rat", 2], ["archer", 4]])
 	check(g.look == 1.0 and g.look_to == 1.0, "a fight starts looking up at the enemies")

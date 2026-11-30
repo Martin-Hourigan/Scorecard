@@ -21,9 +21,10 @@ the menu's update button fetches new versions.
 | shop | tap to see, again to buy; LEAVE |
 | rest stop | REST (heal) or tap an item to see its upgrade, again to upgrade it |
 | tap a box | pick it (it shows what it would do); tap it again to use it - its dice are spent; use more boxes with the rest. Boxes with a ring (Strike, Guard) are never crossed out |
-| the cup | roll; once you've used a box (or are out of rolls), it ends your turn |
+| the cup | roll |
+| END TURN | by the cup: ends your turn (ringed red once you've used a box) |
 | the strip along the top | each enemy's plate (what it'll do, its health): tap to pick who you hit |
-| the arrow, top right | swap between the enemies (where a fight starts) and the table (the mouse wheel too) |
+| the arrow, right side | swap between the enemies (where a fight starts) and the table; or drag anywhere but the tray (the mouse wheel too) |
 | upright: drag the scorecard up | see all of it (it tucks away again after you use a box) |
 | phone back | the menu |
 | menu: ROTATION | AUTO (follows the phone), PORTRAIT, LANDSCAPE - kept for next time |

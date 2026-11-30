@@ -215,6 +215,13 @@ heavy dice on velvet")
   enemy lunges toward you (its plate hops), then red claw marks cross your
   health and the screen's edge flashes red.
 
+- Martin: bigger d20 numbers (now a size up, all of them, 6 and 9 too);
+  "keep the manual scrolling" (drag back, as well as the button); the arrow
+  "nearer the middle of the right side" (sideways halfway down; upright
+  beside the tray, which is a little narrower for it); "an end turn button
+  so it's not just implied" (END TURN by the cup, ringed red once you've
+  used a box; the cup only rolls now).
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").
