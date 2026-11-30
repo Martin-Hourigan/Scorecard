@@ -65,6 +65,7 @@ var spent: Array = []  # dice used this turn (indices)
 var look := 0.0  # how far you look up from the table at the enemies (0 the table, 1 them)
 var look_to := 0.0
 var look_held := false
+var expanded := -1  # an enemy's card opened up big (its place), or -1
 var anims: Array = []  # [kind (lunge / slash / claw), enemy place (-1: you), time left]
 const ANIM_TIME := 0.3
 const SWAP_SPEED := 6.0  # the view swaps in 1/this s
@@ -96,8 +97,8 @@ var download: HTTPRequest
 
 func _ready() -> void:
 	var args := OS.get_cmdline_args()
-	if args.has("--smooth-dice"):  # dev: the dice textures smoothed, to compare
-		Die.FILTER = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if args.has("--sharp-dice"):  # dev: the dice textures picked texel by texel, to compare
+		Die.FILTER = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	_load_settings()
 	L = Layout.get_layout(_upright_now())
 	get_tree().root.content_scale_size = L.size
@@ -138,6 +139,8 @@ func _dev_args() -> void:
 				_start_fight(Data.BOSS)
 			"--selected":  # a box picked on the card (to see who it'd hit)
 				selected = v
+			"--expand":
+				expanded = int(v)
 			"--look":
 				look = float(v)
 				look_to = look

@@ -240,6 +240,14 @@ heavy dice on velvet")
   d20's small side numbers; kept the sharp sampling. The top number is shown
   big once the dice stop.
 
+- Martin: smoothed dice textures (he preferred them); the d20's big number
+  painted over its whole top face (not a square). Enemy cards: the top bar
+  says what it'll do next; the text box has its name (abbreviated if it
+  doesn't fit: vowels dropped, SKLTN) and what it does - ATK 5 7, BLK 6,
+  specials (GROWS +2); "..." when it doesn't all fit. Tap the picked enemy
+  again (a red + in its corner) to open its card big: whole name, picture,
+  every move in order (the next one marked), health, block. Any tap closes.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

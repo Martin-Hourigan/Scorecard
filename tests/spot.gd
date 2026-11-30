@@ -602,6 +602,22 @@ func _enemies() -> void:
 	g.hud._input(_touch(p, true))
 	g.hud._input(_touch(p, false))
 	check(g.target == 0 and g.look == 0.0, "  looking down at the table: its plate along the top picks it too")
+	# enemy cards: names cut to fit, what they do listed, tap the picked one again to open it
+	check(g.hud.fit_name("Skeleton", 40) == "SKELETON" and g.hud.fit_name("Skeleton", 24) == "SKLTN", "a name too long for its card: vowels dropped (SKLTN)", g.hud.fit_name("Skeleton", 24))
+	var lines: Array = g.hud.stat_lines({"def": Data.ENEMIES.bandit, "grow": 0})
+	check(lines.map(func(l): return l[0]) == ["ATK 5 7", "BLK 6"], "  a card lists its blows and blocks (the bandit: ATK 5 7, BLK 6)", str(lines.map(func(l): return l[0])))
+	var wolf: Array = g.hud.stat_lines({"def": Data.ENEMIES.wolf, "grow": 0})
+	check(wolf.any(func(l): return l[0] == "GROWS +2"), "  ...and anything special (the wolf grows)")
+	g.look = 1.0
+	g.look_to = 1.0
+	g.expanded = -1
+	var picked_at: Vector2 = g.hud.standee(g.target).get_center()
+	g.hud._input(_touch(picked_at, true))
+	g.hud._input(_touch(picked_at, false))
+	check(g.expanded == g.target, "  the picked enemy tapped again: its card opens up big")
+	g.hud._input(_touch(Vector2(5, 5), true))
+	g.hud._input(_touch(Vector2(5, 5), false))
+	check(g.expanded == -1, "  any tap closes it")
 	# the card stays put, looking up or down; it shows the dice each row would use
 	g.end_turn()
 	g.fixed_d6 = [4, 4, 1, 2, 6]

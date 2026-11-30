@@ -46,7 +46,9 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var local: Vector2 = e.position - Vector2(0, shift())
 		if e.pressed:
-			if _on_table_view() and game.L.swap.grow(3).has_point(e.position):
+			if game.expanded >= 0:  # an enemy's card open: any tap closes it
+				game.expanded = -1
+			elif _on_table_view() and game.L.swap.grow(3).has_point(e.position):
 				swap()
 			elif _on_sheet(e.position):
 				_sheet_id = e.index
@@ -114,7 +116,9 @@ func _tap_outside(p: Vector2) -> void:
 		return
 	if p.y < stage_bottom():
 		var hit := enemy_at(p)
-		if hit >= 0:
+		if hit >= 0 and hit == game.target and game.mode == "fight":
+			game.expanded = hit  # picked already: open its card up big
+		elif hit >= 0:
 			game.pick_target(hit)
 		elif game.mode == "fight":
 			game.look_to = 0.0 if game.look_to > 0.5 else 1.0
@@ -296,6 +300,8 @@ func _draw() -> void:
 	_draw_stage()
 	_draw_card()  # held where it is, whichever way you look
 	_draw_anims()
+	if game.expanded >= 0 and game.alive(game.expanded):
+		_draw_expanded(game.expanded)
 	if game.mode == "fight":
 		_draw_swap()
 	_draw_popups()
@@ -1077,6 +1083,10 @@ func _draw_standee(i: int) -> void:
 	_enemy_card(r, e)
 	if picked:
 		draw_rect(r.grow(1), Pal.RED, false, 1.0)
+		# a little "+" in the corner: tap again to open it up
+		draw_rect(Rect2(r.position + Vector2(-3, r.size.y - 9), Vector2(7, 7)), Pal.RED)
+		draw_rect(Rect2(r.position + Vector2(0, r.size.y - 8), Vector2(1, 5)), Pal.PAPER)
+		draw_rect(Rect2(r.position + Vector2(-2, r.size.y - 6), Vector2(5, 1)), Pal.PAPER)
 	if i in will_hit():  # the box picked on the card would hit it: a pulsing red frame
 		var a := 0.45 + 0.45 * sin(Time.get_ticks_msec() / 110.0)
 		draw_rect(r.grow(3), Color(Pal.RED, a), false, 2.0)
@@ -1094,10 +1104,9 @@ func _enemy_card(r: Rect2, e: Dictionary) -> void:
 	var inner := r.grow(-2)
 	draw_rect(inner, Pal.PAPER)
 	var small: bool = r.size.x < 54.0
-	# the name bar
+	# the top bar: what it'll do next
 	var bar := Rect2(inner.position + Vector2(1, 1), Vector2(inner.size.x - 2, 8))
 	draw_rect(bar, Pal.PAPER_DARK)
-	_text(bar.position + Vector2(2, 2), e.def.name.to_upper(), Pal.INK)
 	# the picture box, and the figure leaning out of it
 	var art := Rect2(inner.position.x + 3, bar.end.y + 6, inner.size.x - 6, r.size.y * (0.34 if small else 0.36))
 	draw_rect(art.grow(1), frame)
@@ -1106,27 +1115,81 @@ func _enemy_card(r: Rect2, e: Dictionary) -> void:
 	draw_set_transform(art.get_center() + Vector2(0, -art.size.y * 0.3), 0.0, Vector2(k, k))
 	_portrait(Rect2(-34, -26, 68, 52), e.kind)
 	draw_set_transform(Vector2.ZERO)
-	# the name stays readable over whatever leans into the bar
-	draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(Pal.width(e.def.name.to_upper()) + 2, 7)), Pal.PAPER_DARK)
-	_text(bar.position + Vector2(2, 2), e.def.name.to_upper(), Pal.INK)
-	# below the picture (covering what hangs off its bottom): what it'll do, then its health
-	var low := Rect2(inner.position.x, art.end.y + 1, inner.size.x, inner.end.y - art.end.y - 1)
-	draw_rect(low, Pal.PAPER)
-	draw_rect(Rect2(art.position.x - 1, art.end.y, art.size.x + 2, 1), frame)
-	if game.mode == "fight" and e.hp > 0:
+	if game.mode == "fight" and e.hp > 0:  # kept readable over whatever leans into the bar
 		var m: Array = game.intent(game.enemies.find(e))
 		var n: int = m[1] + (e.grow if m[0] == "attack" else 0)
 		var word: String = {"attack": "HITS %d", "block": "BLOCKS %d", "grow": "GROWS %d"}[m[0]] % n
 		var col: Color = {"attack": Pal.RED, "block": Color(0.3, 0.45, 0.65), "grow": Color(0.55, 0.35, 0.6)}[m[0]]
-		_text(Vector2(low.position.x + 3, low.position.y + 3), word, col.darkened(0.2))
+		draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(Pal.width(word) + 2, 7)), Pal.PAPER_DARK)
+		_text(bar.position + Vector2(2, 2), word, col.darkened(0.2))
+	# the text box (covering what hangs off the picture's bottom): its name,
+	# then what it can do - all its blows and blocks, and anything special
+	var low := Rect2(inner.position.x, art.end.y + 1, inner.size.x, inner.end.y - art.end.y - 1)
+	draw_rect(low, Pal.PAPER)
+	draw_rect(Rect2(art.position.x - 1, art.end.y, art.size.x + 2, 1), frame)
+	var w: float = low.size.x - 5
+	_text(Vector2(low.position.x + 3, low.position.y + 3), fit_name(e.def.name, w), Pal.INK)
+	var lines := stat_lines(e)
+	var room := int((r.end.y - 12.0 - (low.position.y + 11.0)) / 7.0)  # lines that fit above the health box
+	for li in mini(room, lines.size()):
+		var t: String = lines[li][0]
+		if Pal.width(t) - 1 > w:
+			t = fit_name(t, w)
+		_text(Vector2(low.position.x + 3, low.position.y + 11 + li * 7), t, lines[li][1])
+	if lines.size() > room:  # more than fits: open the card to read it all
+		_text(Vector2(low.position.x + 3, r.end.y - 9), "...", Pal.PENCIL)
 	if e.block > 0:
-		_shield(Vector2(low.position.x + 3, low.end.y - 10), e.block)
+		_shield(Vector2(r.position.x + 4 + (14 if lines.size() > room else 0), r.end.y - 11), e.block)
 	# health: a box in the bottom-right corner, like a Magic card's
 	var hp_text := "%d/%d" % [maxi(0, e.hp), e.def.hp]
 	var box := Rect2(r.end.x - Pal.width(hp_text) - 6, r.end.y - 11, Pal.width(hp_text) + 5, 10)
 	draw_rect(box, frame)
 	draw_rect(box.grow(-1), Pal.PAPER_DARK)
 	_text(box.position + Vector2(3, 3), hp_text, Pal.RED.darkened(0.15))
+
+
+## What an enemy does, as lines for its card: its blows (ATK 5 7), its
+## blocks (BLK 6), anything special (GROWS +2), where it stands.
+func stat_lines(e: Dictionary) -> Array:
+	var atk := []
+	var blk := []
+	var out := []
+	for m in e.def.moves:
+		match m[0]:
+			"attack":
+				if not m[1] in atk:
+					atk.append(m[1])
+			"block":
+				if not m[1] in blk:
+					blk.append(m[1])
+	if not atk.is_empty():
+		out.append(["ATK " + " ".join(atk.map(func(v): return str(v + e.grow))), Pal.RED.darkened(0.2)])
+	if not blk.is_empty():
+		out.append(["BLK " + " ".join(blk.map(func(v): return str(v))), Color(0.3, 0.45, 0.65).darkened(0.2)])
+	for m in e.def.moves:
+		if m[0] == "grow":
+			out.append(["GROWS +%d" % m[1], Color(0.55, 0.35, 0.6).darkened(0.2)])
+			break
+	if e.grow > 0:
+		out.append(["GROWN +%d" % e.grow, Color(0.55, 0.35, 0.6).darkened(0.2)])
+	return out
+
+
+## A name cut down to fit a width: vowels dropped (after the first letter),
+## then the end lopped off with a stop. SKELETON -> SKLTN.
+static func fit_name(n: String, w: float) -> String:
+	var s := n.to_upper()
+	if Pal.width(s) - 1 <= w:
+		return s
+	var short := s.substr(0, 1)
+	for ch in s.substr(1):
+		if not ch in "AEIOU ":
+			short += ch
+	if Pal.width(short) - 1 <= w:
+		return short
+	while short.length() > 1 and Pal.width(short + ".") - 1 > w:
+		short = short.substr(0, short.length() - 1)
+	return short + "."
 
 
 ## What enemy i will do next: a sword and the damage (red, pulsing), a
@@ -1273,15 +1336,73 @@ func _draw_big_numbers() -> void:
 		var d = game.table.dice[i]
 		if d.sides == 6:
 			continue
-		var at: Vector2 = game.table.screen(d.global_position).round()
 		var txt := str(game._value(i))
-		var w := Pal.width(txt, 2) - 2
 		var body := _die_colour(d)
 		if game.table.spent.has(d):
 			body = body.darkened(0.55)
 		elif game.table.lifted.has(d):
 			body = Color(1.0, 0.88, 0.45) * body
-		var back := Rect2(at.x - w * 0.5 - 2, at.y - 7, w + 4, 14)
-		draw_rect(back, body)
+		# the face it shows, painted over whole, the number big in its middle
+		var pts := PackedVector2Array()
+		var mid := Vector2.ZERO
+		for p3 in d.top_face_points():
+			var p: Vector2 = game.table.screen(p3).round()
+			pts.append(p)
+			mid += p
+		mid /= pts.size()
+		draw_colored_polygon(pts, body.lightened(0.05))
+		var ring := pts.duplicate()
+		ring.append(pts[0])
+		draw_polyline(ring, body.darkened(0.3), 1.0)
 		var ink := Pal.INK if body.get_luminance() > 0.5 else Pal.PAPER
-		_text(Vector2(back.position.x + 2, back.position.y + 2), txt, ink, 2)
+		var sc := 2 if txt.length() == 1 or d.sides >= 12 else 1
+		_text_mid(mid.x, roundf(mid.y - 2.5 * sc), txt, ink, sc)
+
+
+## An enemy's card opened up big over everything: its whole name, its
+## picture, every move it makes in order (the next one marked), its health,
+## block and growth. Any tap closes it.
+func _draw_expanded(i: int) -> void:
+	var e: Dictionary = game.enemies[i]
+	var size := Vector2(game.L.size)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.45))
+	var cw := minf(170.0, size.x - 20.0)
+	var ch := minf(200.0, size.y - 16.0)
+	var r := Rect2(roundf((size.x - cw) * 0.5), roundf((size.y - ch) * 0.5), cw, ch)
+	var frame := Color(0.17, 0.13, 0.11)
+	draw_rect(Rect2(r.position + Vector2(3, 3), r.size), Pal.SHADOW)
+	draw_rect(r, frame)
+	var inner := r.grow(-3)
+	draw_rect(inner, Pal.PAPER)
+	_text_mid(inner.get_center().x, inner.position.y + 4, e.def.name.to_upper(), Pal.INK, 2)
+	var art := Rect2(inner.position.x + 8, inner.position.y + 18, inner.size.x - 16, ch * 0.32)
+	draw_rect(art.grow(1), frame)
+	draw_rect(art, Color(0.32, 0.27, 0.24))
+	var k: float = art.size.y / 44.0
+	draw_set_transform(art.get_center() + Vector2(0, -art.size.y * 0.12), 0.0, Vector2(k, k))
+	_portrait(Rect2(-34, -26, 68, 52), e.kind)
+	draw_set_transform(Vector2.ZERO)
+	var y := art.end.y + 6
+	var x := inner.position.x + 8
+	var hp_text := "HEALTH %d/%d" % [maxi(0, e.hp), e.def.hp]
+	_text(Vector2(x, y), hp_text, Pal.RED.darkened(0.15))
+	if e.block > 0:
+		_shield(Vector2(inner.end.x - 30, y - 1), e.block)
+	y += 10
+	_text(Vector2(x, y), "IN TURN:", Pal.PENCIL)
+	y += 8
+	var moves: Array = e.def.moves
+	var next: int = e.move % moves.size()
+	for j in moves.size():
+		var m: Array = moves[j]
+		var n: int = m[1] + (e.grow if m[0] == "attack" else 0)
+		var word: String = {"attack": "HITS %d", "block": "BLOCKS %d", "grow": "GROWS STRONGER +%d"}[m[0]] % n
+		var col: Color = {"attack": Pal.RED, "block": Color(0.3, 0.45, 0.65), "grow": Color(0.55, 0.35, 0.6)}[m[0]]
+		if j == next:
+			_pick_mark(Vector2(x + 2, y + 2))
+		_text(Vector2(x + 6, y), word, col.darkened(0.2))
+		y += 8
+	if e.grow > 0:
+		_text(Vector2(x, y + 2), "GROWN +%d" % e.grow, Color(0.55, 0.35, 0.6).darkened(0.2))
+		y += 10
+	_text(Vector2(x, inner.end.y - 9), "BACK ROW" if i >= 3 else "FRONT ROW", Pal.PENCIL)

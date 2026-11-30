@@ -36,10 +36,9 @@ const V_STEPS := 12  # terraces approximating the V; each is ~0.006 deep
 const V_HALF_WIDTH := 0.075  # how far a stroke's walls slope in, x number height
 const NUMBER_SCALE := {6: 1.15, 8: 1.35, 10: 1.15, 12: 0.95, 20: 1.4}
 
-## How the face texture is sampled: nearest, no mipmaps. (Smoothed or mipped
-## - tried, --smooth-dice - the in-between shades smear the d20's small
-## numbers into smudges; nearest keeps them blocky but readable.)
-static var FILTER := BaseMaterial3D.TEXTURE_FILTER_NEAREST
+## How the face texture is sampled: smoothed, with mipmaps (Martin preferred
+## it to picking the nearest texel: in-between shades on the pips and numbers).
+static var FILTER := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 ## Carved meshes per die type, made once by bake_carved().
 static var carved_meshes := {}
@@ -659,6 +658,15 @@ func read_value() -> int:
 
 func alignment() -> float:
 	return _best_face().y
+
+
+## The face pointing up, as world-space corner points (to draw over it).
+func top_face_points() -> PackedVector3Array:
+	var fi := int(_best_face(Vector3.UP, false).x)
+	var out := PackedVector3Array()
+	for vi in faces[fi]:
+		out.append(global_transform * verts[vi])
+	return out
 
 
 ## Spent (used this turn): darkened.
