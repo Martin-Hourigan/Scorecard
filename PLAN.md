@@ -199,6 +199,10 @@ heavy dice on velvet")
   damage box picked on the card, everyone it would hit pulses red (plates
   and standees).
 
+- Looking up from anywhere (Martin: "make everywhere but the play area able
+  to scroll around"): a drag anywhere but the tray and shelf looks up or
+  down; a tap there still taps (a box, an enemy, the cup). Mouse wheel too.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

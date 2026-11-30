@@ -46,16 +46,13 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var local: Vector2 = e.position - Vector2(0, shift())
 		if e.pressed:
-			if game.mode == "fight" and not game.L.get("sheet", false) and card_rect().has_point(e.position):
-				for r in rows():  # the card (sideways), where it is on screen
-					if r[1].has_point(e.position):
-						game.tap_box(r[0])
-			elif _on_sheet(e.position):
+			if _on_sheet(e.position):
 				_sheet_id = e.index
 				_sheet_from = e.position
 				_sheet_start = game.sheet
 				_sheet_moved = false
-			elif _on_table_view() and e.position.y < stage_bottom():
+			elif _on_table_view() and not _in_play_area(e.position):
+				# anywhere but the tray and shelf: a drag looks up or down, a tap taps
 				_look_id = e.index
 				_look_from = e.position
 				_look_start = game.look
@@ -66,6 +63,9 @@ func _input(e: InputEvent) -> void:
 			_look_release(e.position)
 		elif e.index == _sheet_id:
 			_sheet_release(e.position)
+		get_viewport().set_input_as_handled()
+	elif e is InputEventMouseButton and e.pressed and _on_table_view() and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		game.look_to = 1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 0.0  # the mouse wheel looks up and down too
 		get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag and e.index == _look_id:
 		if _look_from.distance_to(e.position) > 4.0:
@@ -84,19 +84,37 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Let go of the stage: dragged, the view settles looking up or down; just
-## tapped, an enemy is picked (or, on bare stage, the view flips).
+## The play area: the tray and the shelf (where you roll and keep dice),
+## wherever the table has slid to. Touches there are always taps.
+func _in_play_area(p: Vector2) -> bool:
+	if p.y < stage_bottom():
+		return false
+	var local := p - Vector2(0, shift())
+	return game.table.TRAY.has_point(local) or game.table.SHELF.has_point(local)
+
+
+## Let go after a touch outside the play area: dragged, the view settles
+## looking up or down; just tapped, it's a tap - a box on the card, an enemy
+## on the stage (on bare stage the view flips), or the cup and so on.
 func _look_release(p: Vector2) -> void:
 	_look_id = -1
 	game.look_held = false
 	if _look_moved:
 		game.look_to = 1.0 if game.look > (0.3 if _look_start < 0.5 else 0.7) else 0.0
 		return
-	var hit := enemy_at(p)
-	if hit >= 0:
-		game.pick_target(hit)
-	elif game.mode == "fight":
-		game.look_to = 0.0 if game.look_to > 0.5 else 1.0
+	if game.mode == "fight" and not game.L.get("sheet", false) and card_rect().has_point(p):
+		for r in rows():  # the card (sideways), where it is on screen
+			if r[1].has_point(p):
+				game.tap_box(r[0])
+		return
+	if p.y < stage_bottom():
+		var hit := enemy_at(p)
+		if hit >= 0:
+			game.pick_target(hit)
+		elif game.mode == "fight":
+			game.look_to = 0.0 if game.look_to > 0.5 else 1.0
+		return
+	tap(p - Vector2(0, shift()))
 
 
 ## Upright, in a fight: is this point on the scorecard sheet?

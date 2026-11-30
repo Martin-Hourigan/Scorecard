@@ -604,6 +604,35 @@ func _enemies() -> void:
 	check(g.table.lifted.size() == 2 and pair_dice.all(func(i): return g.table.lifted.has(g.table.dice[i])), "  its two dice hop up in the tray")
 	g.tap_box("run2")
 	check(g.table.lifted.size() == 2 and not g.table.lifted.has(g.table.dice[pair_dice[0]]) or g.box_dice(g._entry("run2")).has(pair_dice[0]), "  another box picked: its dice instead")
+	# a drag from anywhere but the tray and shelf looks up; in the tray it's a tap
+	g.look = 0.0
+	g.look_to = 0.0
+	g.selected = ""
+	var from: Vector2 = g.L.you.get_center()
+	g.hud._input(_touch(from, true))
+	for k in 6:
+		var d := InputEventScreenDrag.new()
+		d.index = 9
+		d.position = from + Vector2(0, (k + 1) * 15)
+		g.hud._input(d)
+	g.hud._input(_touch(from + Vector2(0, 90), false))
+	check(g.look_to == 1.0, "dragged down from your health (not just the top): you look up", str(g.look))
+	g.look = 0.0
+	g.look_to = 0.0
+	var rolls_before: int = g.rolls_left
+	var in_tray: Vector2 = g.table.TRAY.position + Vector2(10, 10)
+	g.hud._input(_touch(in_tray, true))
+	for k in 3:
+		var d := InputEventScreenDrag.new()
+		d.index = 9
+		d.position = in_tray + Vector2(0, (k + 1) * 15)
+		g.hud._input(d)
+	g.hud._input(_touch(in_tray + Vector2(0, 45), false))
+	check(g.look_to == 0.0, "  dragged in the tray: no looking up")
+	var card_row: Rect2 = g.hud.rows()[1][1]
+	g.hud._input(_touch(card_row.get_center(), true))
+	g.hud._input(_touch(card_row.get_center(), false))
+	check(g.selected == g.hud.rows()[1][0] or g._entry(g.hud.rows()[1][0]).used or g.preview(g._entry(g.hud.rows()[1][0])) < 0, "  a tap on the card still picks a box")
 	g.selected = ""
 	g.pick_target(0)
 	g.selected = "large"
