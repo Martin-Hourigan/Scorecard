@@ -7,12 +7,12 @@ extends Node3D
 ## facing the camera.
 
 const PPU := 18.0  # screen pixels per world unit
-const SETTLE_TIME := 0.08
+const SETTLE_TIME := 0.2  # s every die has lain still (and at rest: _resting) before they're read
 const ROLL_TIMEOUT := 6.0
 const DAMP := [0.6, 0.8]  # linear, angular: tumbling freely
-const DAMP_LATE := [4.0, 8.0]  # after LATE s: brought to rest quicker
+const DAMP_LATE := [4.0, 4.0]  # after LATE s: slowed (and done bouncing: Die.settle), but free to tip over off an edge
 const LATE := 1.1
-const CALL_IT := 2.2  # s: anything still creeping by now is read where it lies
+const CALL_IT := 3.2  # s: anything still creeping by now is read where it lies
 const REST_PAUSE := 0.5  # s the dice lie where they landed before lining up
 const LOOK_PITCH := -24.0  # degrees below level, looking up along the table
 const DOWN := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))  # the camera looking straight down: dice show their results to it
@@ -423,22 +423,29 @@ func _physics_process(delta: float) -> void:
 		for d in free:
 			d.linear_damp = DAMP_LATE[0]
 			d.angular_damp = DAMP_LATE[1]
+			d.settle()
 	if _roll_t > ROLL_TIMEOUT:  # something's stuck rocking: throw them again
 		state = "idle"
 		roll()
 		return
 	if _roll_t < CALL_IT:
 		for d in free:
-			if not d.is_still():
+			if not d.is_still() or not _resting(d):
 				_still = 0.0
 				return
 		_still += delta
 		if _still < SETTLE_TIME:
 			return
-	# a die propped on another or the rim counts the face most nearly up
+	# a die propped on another or the rim counts the face most nearly up; one
+	# still tipping over off an edge at the call finishes falling, flat
+	var tipping: Array = free.filter(func(d): return not _resting(d))
 	for d in free:
 		d.set_meta("value", d.read_value())
 		d.hold()
+	if not tipping.is_empty():
+		var tw := create_tween().set_parallel(true)
+		for d in tipping:
+			tw.tween_property(d, "global_transform", d.flat_transform(), 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	state = "lining"
 	var my := _seq
 	await get_tree().create_timer(REST_PAUSE).timeout  # a moment to see where they fell
@@ -449,6 +456,15 @@ func _physics_process(delta: float) -> void:
 		get_tree().create_timer(i * 0.04).timeout.connect(sfx.play.bind("tick", 0.35))
 	state = "idle"
 	settled.emit()
+
+
+## Lying on a face, or leaning on another die or the rim: not balanced on an
+## edge on the felt for a moment at the top of a tip (read there, it looked
+## propped up on nothing).
+func _resting(d) -> bool:
+	if d.alignment() > 0.97:
+		return true
+	return d.get_colliding_bodies().any(func(b): return b is RigidBody3D or b.has_meta("rim"))
 
 
 ## A die hit something: a click off another die, a knock off the rim, a thud

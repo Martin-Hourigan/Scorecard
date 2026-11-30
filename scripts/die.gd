@@ -184,11 +184,9 @@ func setup(p_sides: int, p_body := Color(0, 0, 0, 0)) -> void:
 	col.shape = shape
 	add_child(col)
 
-	var phys := PhysicsMaterial.new()
-	phys.friction = 0.5
-	phys.bounce = 0.5  # lively: they spin and bounce about the tray
-	physics_material_override = phys
+	physics_material_override = LIVELY
 	continuous_cd = true
+	can_sleep = false  # asleep, a die balanced on an edge stays there: propped up on nothing
 	mass = 1.0
 	linear_damp = 0.5
 	angular_damp = 1.5
@@ -697,6 +695,15 @@ func turn_up(value: int) -> void:
 	global_basis = Basis(Quaternion(n, Vector3.UP))
 
 
+## Where it'd be lying flat on the face that's most nearly down now (the
+## number it reads stays the same).
+func flat_transform() -> Transform3D:
+	var fi := int(_best_face().x)
+	var n: Vector3 = (global_basis * face_normals[fi]).normalized()
+	var b := Basis(Quaternion(n, Vector3.DOWN if read_down else Vector3.UP)) * global_basis
+	return Transform3D(b.orthonormalized(), Vector3(global_position.x, rest_height(), global_position.z))
+
+
 ## How high its middle sits when it lies on a face.
 func rest_height() -> float:
 	return verts[faces[0][0]].dot(face_normals[0])
@@ -714,7 +721,29 @@ func hold() -> void:
 	collision_mask = 0
 
 
+## Lively: they spin and bounce about the tray.
+static var LIVELY := _material(0.5, 0.5, false)
+## Settling: no bounce left (absorbent: it takes the tray's and the other
+## dice's bounce away too), so a die tipped on an edge drops onto a face
+## instead of hopping on it till it's read in mid-air.
+static var DEAD := _material(0.7, 1.0, true)
+
+
+static func _material(friction: float, bounce: float, absorbent: bool) -> PhysicsMaterial:
+	var m := PhysicsMaterial.new()
+	m.friction = friction
+	m.bounce = bounce
+	m.absorbent = absorbent
+	return m
+
+
+## Late in a throw: done bouncing.
+func settle() -> void:
+	physics_material_override = DEAD
+
+
 func let_go(velocity: Vector3, spin: Vector3) -> void:
+	physics_material_override = LIVELY
 	collision_layer = 1
 	collision_mask = 1
 	freeze = false
