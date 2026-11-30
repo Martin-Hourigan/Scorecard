@@ -21,10 +21,6 @@ var _sheet_id := -1  # the touch on the scorecard sheet (upright)
 var _sheet_from := Vector2.ZERO
 var _sheet_start := 0.0
 var _sheet_moved := false
-var _look_id := -1  # the touch pulling the view up or down
-var _look_from := Vector2.ZERO
-var _look_start := 0.0
-var _look_moved := false
 
 
 ## In a fight (and its finds, and its end) the screen is the stage above and
@@ -46,34 +42,22 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var local: Vector2 = e.position - Vector2(0, shift())
 		if e.pressed:
-			if _on_sheet(e.position):
+			if _on_table_view() and game.L.swap.grow(3).has_point(e.position):
+				swap()
+			elif _on_sheet(e.position):
 				_sheet_id = e.index
 				_sheet_from = e.position
 				_sheet_start = game.sheet
 				_sheet_moved = false
 			elif _on_table_view() and not _in_play_area(e.position):
-				# anywhere but the tray and shelf: a drag looks up or down, a tap taps
-				_look_id = e.index
-				_look_from = e.position
-				_look_start = game.look
-				_look_moved = false
+				_tap_outside(e.position)
 			else:
 				tap(local)
-		elif e.index == _look_id:
-			_look_release(e.position)
 		elif e.index == _sheet_id:
 			_sheet_release(e.position)
 		get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and e.pressed and _on_table_view() and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		game.look_to = 1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 0.0  # the mouse wheel looks up and down too
-		get_viewport().set_input_as_handled()
-	elif e is InputEventScreenDrag and e.index == _look_id:
-		if _look_from.distance_to(e.position) > 4.0:
-			_look_moved = true
-			game.look_held = true
-		if _look_moved:
-			var travel: float = float(game.L.stage) - float(game.L.strip)
-			game.look = clampf(_look_start + (e.position.y - _look_from.y) / travel, 0.0, 1.0)
+		game.look_to = 1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 0.0  # the mouse wheel swaps too
 		get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag and e.index == _sheet_id:
 		if _sheet_from.distance_to(e.position) > 4.0:
@@ -93,15 +77,14 @@ func _in_play_area(p: Vector2) -> bool:
 	return game.table.TRAY.has_point(local) or game.table.SHELF.has_point(local)
 
 
-## Let go after a touch outside the play area: dragged, the view settles
-## looking up or down; just tapped, it's a tap - a box on the card, an enemy
-## on the stage (on bare stage the view flips), or the cup and so on.
-func _look_release(p: Vector2) -> void:
-	_look_id = -1
-	game.look_held = false
-	if _look_moved:
-		game.look_to = 1.0 if game.look > (0.3 if _look_start < 0.5 else 0.7) else 0.0
-		return
+## The swap button: from the enemies to the table, or back.
+func swap() -> void:
+	game.look_to = 0.0 if game.look_to > 0.5 else 1.0
+
+
+## A tap outside the tray and shelf: a box on the card, an enemy on the stage
+## (on bare stage the view swaps), or the cup and so on.
+func _tap_outside(p: Vector2) -> void:
 	if game.mode == "fight" and not game.L.get("sheet", false) and card_rect().has_point(p):
 		for r in rows():  # the card (sideways), where it is on screen
 			if r[1].has_point(p):
@@ -286,6 +269,9 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	_draw_stage()
 	_draw_card()  # held where it is, whichever way you look
+	_draw_anims()
+	if game.mode == "fight":
+		_draw_swap()
 	_draw_popups()
 
 
@@ -1050,6 +1036,7 @@ func _draw_standee(i: int) -> void:
 	var r := standee(i)
 	if e.shake > 0.0:
 		r.position.x += roundf(sin(e.shake * 60.0) * 2.0)
+	r.position.y += roundf(_lunge(i) * 8.0)  # attacking: it lunges toward you
 	var picked: bool = i == game.target and game.mode == "fight"
 	draw_rect(Rect2(r.position.x + r.size.x * 0.5 - 6, r.end.y, 12, 3), Color(0.15, 0.1, 0.07))  # its stand
 	_paper(r)
@@ -1102,6 +1089,7 @@ func _intent_token(c: Vector2, i: int, rad: float) -> void:
 func _draw_plate(i: int) -> void:
 	var e: Dictionary = game.enemies[i]
 	var r := plate(i)
+	r.position.y += roundf(_lunge(i) * 3.0)
 	var picked: bool = i == game.target and game.mode == "fight"
 	var reach: bool = i in game.reachable_enemies()
 	_paper(r, Pal.PAPER if reach else Pal.PAPER_DARK)
@@ -1149,3 +1137,57 @@ func _pick_mark(tip: Vector2) -> void:
 	tip = tip.round()
 	for k in 3:
 		draw_rect(Rect2(tip + Vector2(-3 + k, -k), Vector2(1, k * 2 + 1)), Pal.RED)
+
+
+# ── The swap button and the blows ──────────────────────────────────────────────
+
+## The arrow at the top right: up to the enemies, or down to the table.
+func _draw_swap() -> void:
+	var r: Rect2 = game.L.swap
+	_paper(r)
+	var up: bool = game.look_to < 0.5  # at the table: the arrow points up to them
+	var c := r.get_center().round()
+	for k in 5:
+		var y := -3 + k if up else 3 - k
+		draw_rect(Rect2(c + Vector2(-k, y - 2), Vector2(k * 2 + 1, 1)), Pal.INK)
+	draw_rect(Rect2(c + Vector2(-1, (1 if up else -7)), Vector2(3, 6)), Pal.INK)
+
+
+## How far into a lunge enemy i is (0..1..0), or 0.
+func _lunge(i: int) -> float:
+	for a in game.anims:
+		if a[0] == "lunge" and a[1] == i:
+			return sin((1.0 - a[2] / game.ANIM_TIME) * PI)
+	return 0.0
+
+
+## Your blows (white slashes across the one hit, on its card and its plate)
+## and theirs (red claw marks across your health, and a red edge).
+func _draw_anims() -> void:
+	for a in game.anims:
+		var k: float = 1.0 - a[2] / game.ANIM_TIME  # 0 -> 1
+		match a[0]:
+			"slash":
+				_slash(standee(a[1]), k, Color(1, 1, 1))
+				_slash(plate(a[1]).grow(2), k, Color(1, 1, 1))
+			"claw":
+				var you: Rect2 = game.L.you
+				you.position.y += shift()
+				_slash(you.grow(4), k, Pal.RED)
+				var edge := Color(Pal.RED, 0.35 * (1.0 - k))
+				var size := Vector2(game.L.size)
+				draw_rect(Rect2(0, 0, size.x, 3), edge)
+				draw_rect(Rect2(0, size.y - 3, size.x, 3), edge)
+				draw_rect(Rect2(0, 0, 3, size.y), edge)
+				draw_rect(Rect2(size.x - 3, 0, 3, size.y), edge)
+
+
+## Three diagonal strokes drawn across r as k goes 0 -> 1 (then fading).
+func _slash(r: Rect2, k: float, col: Color) -> void:
+	var grow := clampf(k * 2.0, 0.0, 1.0)
+	var fade := clampf(2.0 - k * 2.0, 0.0, 1.0)
+	for j in 3:
+		var off := (j - 1) * 6.0
+		var a := Vector2(r.position.x + r.size.x * 0.15 + off, r.position.y + r.size.y * 0.15)
+		var b := Vector2(r.end.x - r.size.x * 0.15 + off, r.end.y - r.size.y * 0.15)
+		draw_line(a.round(), a.lerp(b, grow).round(), Color(col, fade), 1.0)

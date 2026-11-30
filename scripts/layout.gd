@@ -1,7 +1,8 @@
 extends RefCounted
 ## Where everything lies on the table, held sideways (384x216) or upright
 ## (216x384). Rects in screen pixels, with the view looking down at the table.
-## The scorecard stays where it is whichever way you look (sideways the
+## The swap button (top right, always there) flips the view between the
+## enemies and the table. The scorecard stays where it is whichever way you look (sideways the
 ## enemies stand to the right of it: stage_x). Above the table is the stage
 ## where the enemies stand: `stage` px tall, of
 ## which the bottom `strip` px always show along the top of the screen (each
@@ -22,12 +23,12 @@ static func get_layout(upright: bool) -> Dictionary:
 			"card": Rect2(6, 344, 204, 140), "card_cols": 2, "sheet": true, "peek": 34, "row_h": 17,
 			"you": Rect2(6, 36, 110, 22), "cup": Rect2(166, 36, 42, 46),
 			"charms": Vector2(10, 70), "charms_step": Vector2(10, 0), "charms_wrap": 14,
-			"tray": Rect2(6, 90, 204, 202), "shelf": Rect2(6, 296, 204, 28), "stage_x": Vector2(0, 216),
+			"tray": Rect2(6, 90, 204, 202), "shelf": Rect2(6, 296, 204, 28), "stage_x": Vector2(0, 192), "swap": Rect2(194, 3, 20, 24),
 		}
 	return {
 		"upright": false, "size": Vector2i(384, 216), "stage": 142, "strip": 30,
 		"card": Rect2(4, 34, 150, 178), "card_cols": 2, "row_h": 22,
 		"you": Rect2(326, 34, 54, 22), "cup": Rect2(331, 160, 42, 48),
 		"charms": Vector2(332, 66), "charms_step": Vector2(0, 10), "charms_wrap": 9,
-		"tray": Rect2(160, 34, 162, 146), "shelf": Rect2(160, 184, 162, 26), "stage_x": Vector2(156, 384),
+		"tray": Rect2(160, 34, 162, 146), "shelf": Rect2(160, 184, 162, 26), "stage_x": Vector2(156, 358), "swap": Rect2(361, 3, 20, 24),
 	}

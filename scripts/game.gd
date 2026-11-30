@@ -65,6 +65,9 @@ var spent: Array = []  # dice used this turn (indices)
 var look := 0.0  # how far you look up from the table at the enemies (0 the table, 1 them)
 var look_to := 0.0
 var look_held := false
+var anims: Array = []  # [kind (lunge / slash / claw), enemy place (-1: you), time left]
+const ANIM_TIME := 0.3
+const SWAP_SPEED := 6.0  # the view swaps in 1/this s
 var block := 0
 var card: Array = []  # {id, def, used, wrote}
 var rolls_left := 0
@@ -331,7 +334,8 @@ func _start_fight(group: Array) -> void:
 	if charms.has("knot"):
 		block += Data.CHARM_NUMBERS.knot
 		_kick("knot")
-	look_to = 0.0
+	look = 1.0  # a fight starts looking at the enemies
+	look_to = 1.0
 
 
 func _new_turn() -> void:
@@ -617,6 +621,7 @@ func hit_enemy(i: int, n: int) -> void:
 	e.block -= soak
 	e.hp = maxi(0, e.hp - (n - soak))
 	e.shake = 0.25
+	anims.append(["slash", i, ANIM_TIME])
 	_pop(i, "-%d" % (n - soak), Pal.RED if n > soak else Color(0.55, 0.7, 0.85))
 
 
@@ -643,6 +648,12 @@ func _enemy_turn() -> void:
 		var m := intent(i)
 		match m[0]:
 			"attack":
+				anims.append(["lunge", i, ANIM_TIME])
+				if fixed_d6.is_empty():
+					await get_tree().create_timer(ANIM_TIME * 0.5).timeout  # the blow lands mid-lunge
+					if mode != "fight":
+						return
+				anims.append(["claw", -1, ANIM_TIME])
 				var n: int = m[1] + e.grow
 				var soak := mini(block, n)
 				block -= soak
@@ -763,7 +774,10 @@ func _process(delta: float) -> void:
 		if e != null:
 			e.shake = maxf(0.0, e.shake - delta)
 	if not look_held:
-		look = move_toward(look, look_to, delta * 4.0)
+		look = move_toward(look, look_to, delta * SWAP_SPEED)
+	for a in anims:
+		a[2] -= delta
+	anims = anims.filter(func(a): return a[2] > 0.0)
 	table.set_look(look_shift())
 	for k in charm_kick:
 		charm_kick[k] = maxf(0.0, charm_kick[k] - delta)

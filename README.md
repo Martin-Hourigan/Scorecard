@@ -23,7 +23,7 @@ the menu's update button fetches new versions.
 | tap a box | pick it (it shows what it would do); tap it again to use it - its dice are spent; use more boxes with the rest. Boxes with a ring (Strike, Guard) are never crossed out |
 | the cup | roll; once you've used a box (or are out of rolls), it ends your turn |
 | the strip along the top | each enemy's plate (what it'll do, its health): tap to pick who you hit |
-| drag down anywhere but the tray | look up from the table at the enemies standing (drag up to look back; the mouse wheel too) |
+| the arrow, top right | swap between the enemies (where a fight starts) and the table (the mouse wheel too) |
 | upright: drag the scorecard up | see all of it (it tucks away again after you use a box) |
 | phone back | the menu |
 | menu: ROTATION | AUTO (follows the phone), PORTRAIT, LANDSCAPE - kept for next time |

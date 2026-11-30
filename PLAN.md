@@ -203,6 +203,18 @@ heavy dice on velvet")
   to scroll around"): a drag anywhere but the tray and shelf looks up or
   down; a tap there still taps (a box, an enemy, the cup). Mouse wheel too.
 
+## Quick swap, enemies first, blows (Martin)
+- "instead of a slow scroll ... a quick swap from up at the enemies to down at
+  the board, add in an arrow button on the right side": the swap button (top
+  right, always there in a fight) flips the view in 1/6 s; dragging to look
+  is gone (taps outside the tray still tap; the mouse wheel swaps too).
+- "starting a battle we should have the enemies be the initial focus": a
+  fight opens looking at them.
+- "some basic attack animation from enemies and from us too": your hits
+  slash white strokes across the one hit (its card and plate); an attacking
+  enemy lunges toward you (its plate hops), then red claw marks cross your
+  health and the screen's edge flashes red.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").
