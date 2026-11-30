@@ -97,6 +97,12 @@ var download: HTTPRequest
 
 func _ready() -> void:
 	var args := OS.get_cmdline_args()
+	if args.has("--crisp"):  # a look to try: the 3D drawn at the screen's own resolution, every texture
+		# pixel the same size (the dice at the table's pixels per unit), nothing smoothed
+		Die.FILTER = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		Die.CONSISTENT = true
+		get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		get_tree().root.msaa_3d = Viewport.MSAA_4X
 	if args.has("--sharp-dice"):  # dev: the dice textures picked texel by texel, to compare
 		Die.FILTER = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	_load_settings()

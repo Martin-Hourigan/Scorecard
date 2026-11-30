@@ -39,6 +39,9 @@ const NUMBER_SCALE := {6: 1.15, 8: 1.35, 10: 1.15, 12: 0.95, 20: 1.4}
 ## How the face texture is sampled: smoothed, with mipmaps (Martin preferred
 ## it to picking the nearest texel: in-between shades on the pips and numbers).
 static var FILTER := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+## Every face's texture at the same pixels per unit as the table's (the crisp
+## look's "one pixel size everywhere"); otherwise each face fills its tile.
+static var CONSISTENT := false
 
 ## Carved meshes per die type, made once by bake_carved().
 static var carved_meshes := {}
@@ -107,12 +110,13 @@ func setup(p_sides: int, p_body := Color(0, 0, 0, 0)) -> void:
 			rf = maxf(rf, (verts[vi] - c).length())
 		var origin := Vector2((fi % cols) * TILE, (fi / cols) * TILE)
 		var mid := Vector2(TILE, TILE) * 0.5
+		var face_r := minf(rf * PixelTex.TEXELS_PER_UNIT, TILE * 0.5 - 1.0) if CONSISTENT else FACE_R
 		var pts := PackedVector2Array()
 		for vi in f:
 			var q := verts[vi] - c
-			pts.append(mid + Vector2(q.dot(x), -q.dot(y)) / rf * FACE_R)
+			pts.append(mid + Vector2(q.dot(x), -q.dot(y)) / rf * face_r)
 		_paint_face(img, origin, body, rng)
-		uv_frames.append({"c": c, "x": x, "y": y, "rf": rf, "origin": origin})
+		uv_frames.append({"c": c, "x": x, "y": y, "rf": rf, "origin": origin, "face_r": face_r})
 
 		var inr := INF
 		for i in pts.size():
@@ -282,7 +286,7 @@ func _chamfered_mesh(atlas_size: Vector2) -> ArrayMesh:
 		for i in range(1, poly.size() - 1):
 			for k in [0, i + 1, i]:  # Godot's front faces are clockwise
 				var q: Vector3 = pts[poly[k]] - fr.c
-				var px: Vector2 = Vector2(TILE, TILE) * 0.5 + Vector2(q.dot(fr.x), -q.dot(fr.y)) / fr.rf * FACE_R
+				var px: Vector2 = Vector2(TILE, TILE) * 0.5 + Vector2(q.dot(fr.x), -q.dot(fr.y)) / fr.rf * fr.face_r
 				st.set_normal(planes[pi].normal)
 				st.set_uv((fr.origin + px) / atlas_size)
 				st.add_vertex(pts[poly[k]])
@@ -366,7 +370,7 @@ func _weathered_mesh(atlas_size: Vector2) -> ArrayMesh:
 					for p in quad:
 						tri_pos.append(p)
 						var q: Vector3 = p - fr.c
-						var px: Vector2 = Vector2(TILE, TILE) * 0.5 + Vector2(q.dot(fr.x), -q.dot(fr.y)) / fr.rf * FACE_R
+						var px: Vector2 = Vector2(TILE, TILE) * 0.5 + Vector2(q.dot(fr.x), -q.dot(fr.y)) / fr.rf * fr.face_r
 						tri_uv.append((fr.origin + px) / atlas_size)
 	# Displace (once per point, so shared points stay shared), then smooth
 	# normals across faces by position so worn edges look rounded.
