@@ -193,6 +193,13 @@ func _dev_args() -> void:
 				var p := v.split(",")
 				gear = {"left": p[0], "right": p[1], "accessory": p[2] if p.size() > 2 else ""}
 				_start_fight(Data.ACTS[act].fights[0][0])
+			"--dice":  # n more d6s, as if found (after --fight etc.)
+				extra_d6 = int(v)
+				table.set_dice(Rules.dice_for(gear, extra_d6, upgraded))
+			"--kept":  # the first n dice kept on the shelf (to see it fill up)
+				for k in mini(int(v), table.dice.size()):
+					table.kept[table.dice[k]] = true
+				table.line_up(0.0)
 			"--rest":
 				new_run()
 				bag = ["bow"]
@@ -753,6 +760,24 @@ func hit_enemy(i: int, n: int) -> void:
 func end_turn() -> void:
 	if not can_end_turn():
 		return
+	_enemy_turn()
+
+
+## A turn spent on the card instead of the dice: before you roll, with
+## boxes crossed out, END TURN reads REFRESH (Martin: "use up a full turn to
+## refresh them").
+func can_refresh() -> bool:
+	return mode == "fight" and not busy and not rolled and not acted and table.state == "idle" 		and card.any(func(x): return x.used)
+
+
+## Every box back, and the turn is over.
+func refresh_card() -> void:
+	if not can_refresh():
+		return
+	for x in card:
+		x.used = false
+		x.wrote = 0
+	_pop(-1, "FRESH CARD", Pal.INK)
 	_enemy_turn()
 
 

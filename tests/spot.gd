@@ -208,6 +208,20 @@ func _turns() -> void:
 	g.tap_box("three")
 	check(g.card.all(func(x): return not x.used), "every box crossed out: a fresh card")
 	g.end_turn()
+	# a turn spent refreshing the card, before rolling
+	while g.busy:
+		await frames(1)
+	g._entry("pair").used = true
+	check(g.can_refresh(), "before you roll, with a box crossed out: REFRESH")
+	var moved: int = g.enemies.filter(func(x): return x != null).map(func(x): return x.move).reduce(func(a, b): return a + b, 0)
+	g.refresh_card()
+	while g.busy:
+		await frames(1)
+	check(g.card.all(func(x): return not x.used), "  every box back")
+	check(g.enemies.filter(func(x): return x != null).map(func(x): return x.move).reduce(func(a, b): return a + b, 0) > moved, "  and the turn is over: the enemies went")
+	g.roll()
+	check(not g.can_refresh(), "  rolled: no refresh this turn")
+	g.end_turn()
 
 
 func _keep() -> void:

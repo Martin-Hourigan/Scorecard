@@ -255,7 +255,10 @@ func tap(p: Vector2) -> void:
 			_tap_rest(p)
 		"fight":
 			if game.L.end.grow(2).has_point(p):
-				game.end_turn()
+				if game.can_refresh():
+					game.refresh_card()
+				else:
+					game.end_turn()
 				return
 			var d = game.table.die_at(p)
 			if d != null:
@@ -351,6 +354,8 @@ func _draw_card() -> void:
 		var e: Dictionary = game._entry(r[0])
 		var rc: Rect2 = r[1]
 		var y := rc.position.y
+		if e.used:  # crossed out: greyed over, out of play until the card is fresh
+			draw_rect(rc.grow(-1), Color(Pal.PAPER_DARK, 0.75))
 		var name_col := Pal.INK if not e.used else Pal.PENCIL
 		if e.item != "" and not e.used:  # changed by something you hold: its colour
 			name_col = _ink_of(e.item)
@@ -359,9 +364,16 @@ func _draw_card() -> void:
 		var use: Array = game.box_dice(e) if rolled else []
 		if use.is_empty():
 			_text(Vector2(rc.position.x + 2, y + 8), Data.NEED_TEXT[e.def.need], Pal.PENCIL)
-		else:  # the dice it would use, small
+		else:  # the dice it would use, small; more than fit: "+n" for the rest
 			var x := rc.position.x + 2
-			for i in use:
+			var stop := rc.end.x - (20.0 if e.def.get("target", "one") != "one" else 13.0)  # clear of the icons
+			for k in use.size():
+				var i: int = use[k]
+				var w := Pal.width(str(game._value(i))) + 3
+				var left := use.size() - k - 1
+				if x + w > stop - (Pal.width("+%d" % (left + 1)) + 1 if left > 0 else 0):
+					_text(Vector2(x, y + 8), "+%d" % (use.size() - k), Pal.PENCIL)
+					break
 				x += _mini_die(Vector2(x, y + 8), game.table.dice[i], game._value(i)) + 1
 		draw_rect(Rect2(rc.position.x, rc.end.y - 1, rc.size.x, 1), Pal.RULE)
 		if e.def.get("always", false):  # a ring by the name: always there
@@ -644,10 +656,13 @@ func _draw_you() -> void:
 	var er: Rect2 = game.L.end
 	_ride(er.get_center().y)
 	var can_end: bool = game.can_end_turn()
-	_paper(er, Pal.PAPER if can_end else Pal.PAPER_DARK)
+	var refresh: bool = game.can_refresh()  # before you roll, boxes crossed out: spend the turn on the card
+	_paper(er, Pal.PAPER if can_end or refresh else Pal.PAPER_DARK)
 	if can_end and game.acted:
 		draw_rect(er.grow(1), Pal.RED, false, 1.0)
-	if er.size.x >= 50:
+	if refresh:
+		_text_mid(er.get_center().x, er.position.y + er.size.y * 0.5 - 2, "REFRESH", Pal.INK)
+	elif er.size.x >= 50:
 		_text_mid(er.get_center().x, er.position.y + er.size.y * 0.5 - 2, "END TURN", Pal.INK if can_end else Pal.PENCIL)
 	else:
 		_text_mid(er.get_center().x, er.position.y + 4, "END", Pal.INK if can_end else Pal.PENCIL)

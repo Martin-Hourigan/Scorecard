@@ -35,6 +35,8 @@ var order: Array = []  # die indices, in the order they sit along the row
 var _line_tw: Tween
 var TRAY := Rect2()  # where the dice roll (screen px), from the layout
 var SHELF := Rect2()  # where kept dice wait
+var _layout_tray := Rect2()  # ...as the layout has them, before the shelf grows
+var _layout_shelf := Rect2()
 var _half := Vector2(192, 108)  # the middle of the screen
 var _areas: Node3D  # the tray and shelf (rebuilt when the phone turns)
 var _felt_mat: Material
@@ -95,14 +97,10 @@ func build(layout: Dictionary) -> void:
 func set_layout(layout: Dictionary) -> void:
 	_half = Vector2(layout.size) * 0.5
 	camera.size = layout.size.y / PPU
-	TRAY = layout.tray
-	SHELF = layout.shelf
-	if _areas != null:
-		_areas.free()
-	_areas = Node3D.new()
-	add_child(_areas)
-	_area(TRAY, _felt_mat, true)
-	_area(SHELF, _shelf_mat, false)
+	_layout_tray = layout.tray
+	_layout_shelf = layout.shelf
+	TRAY = Rect2()  # rebuilt below, at the size the shelf needs
+	_fit_areas()
 	if dice.is_empty():
 		return
 	if state == "rolling":  # turned mid-throw: read them where they are
@@ -115,6 +113,28 @@ func set_layout(layout: Dictionary) -> void:
 		settled.emit()
 	else:
 		line_up(0.0)
+
+
+## The shelf a row taller for every row of kept dice past the first, the tray
+## that much shorter (its bottom edge moves up); both rebuilt when that changes.
+func _fit_areas() -> void:
+	var on: Array = []
+	for k in order:
+		if k < dice.size() and _on_shelf(dice[k]):
+			on.append(k)
+	var more := _rows(on, _layout_shelf.size.x - 6.0).size() - 1
+	var extra := more * ROW_STEP + (4.0 if more > 0 else 0.0)  # a little more room: the d20 is bigger
+	var tray := Rect2(_layout_tray.position, _layout_tray.size - Vector2(0, extra))
+	if tray == TRAY:
+		return
+	TRAY = tray
+	SHELF = Rect2(_layout_shelf.position - Vector2(0, extra), _layout_shelf.size + Vector2(0, extra))
+	if _areas != null:
+		_areas.free()
+	_areas = Node3D.new()
+	add_child(_areas)
+	_area(TRAY, _felt_mat, true)
+	_area(SHELF, _shelf_mat, false)
 
 
 ## A sunken felt area with a wooden rim; the tray also gets walls up to a lid
@@ -184,24 +204,64 @@ func set_dice(spec: Array) -> void:
 	line_up(0.0)
 
 
-## Where die i sits: in a row across the tray, or on the shelf below it.
 ## How wide a die looks from above, lined up (screen px).
 func _width(d) -> float:
-	return {4: 27.0, 6: 24.0, 8: 27.0}.get(d.sides, 2.0 * Polyhedra.RADIUS[d.sides] * 0.86 * PPU)
+	return {4: 27.0, 6: 24.0, 8: 27.0}.get(d.sides, 2.0 * Polyhedra.RADIUS[d.sides] * 0.86 * PPU) * Polyhedra.SIZE
 
 
-## Die i's place: along the row (or the shelf), in `order`.
+const GAP := 3.0  # screen px between dice in a row
+const ROW_STEP := 30.0 * Polyhedra.SIZE + GAP  # screen px from one row of dice to the next, packed close
+
+
+func _on_shelf(d) -> bool:
+	return kept.has(d) or spent.has(d) or frozen.has(d)
+
+
+## The dice (indices) split into rows that fit across `room` px.
+func _rows(list: Array, room: float) -> Array:
+	var rows: Array = [[]]
+	var row_w := 0.0
+	for k in list:
+		var dw := _width(dice[k])
+		if not rows[-1].is_empty() and row_w + GAP + dw > room:
+			rows.append([])
+			row_w = 0.0
+		row_w += (GAP if not rows[-1].is_empty() else 0.0) + dw
+		rows[-1].append(k)
+	return rows
+
+
+## Die i's place. Each area lines up only the dice in it, in `order`, centred
+## with a gap between them, wrapping onto more rows when they don't fit
+## across (the shelf grows to hold them: _fit_areas).
 func _slot(i: int, on_shelf: bool) -> Vector3:
-	var total := 0.0
-	for d in dice:
-		total += _width(d)
-	var squeeze := minf(1.0, (TRAY.size.x - 6.0) / total)  # more dice than fit: closer together
-	var x := TRAY.get_center().x - total * squeeze * 0.5
-	var at := order.find(i)
-	for k in at:
-		x += _width(dice[order[k]]) * squeeze
+	var here: Array = []
+	for k in order:
+		if k < dice.size() and (k == i or _on_shelf(dice[k]) == on_shelf):
+			here.append(k)
+	var area := SHELF if on_shelf else TRAY
+	var room := area.size.x - 6.0
+	var rows := _rows(here, room)
+	var r := 0
+	while not i in rows[r]:
+		r += 1
+	var row: Array = rows[r]
+	var total := GAP * (row.size() - 1)
+	for k in row:
+		total += _width(dice[k])
+	var squeeze := minf(1.0, room / total)  # more than fit: closer together
+	var x := area.get_center().x - total * squeeze * 0.5
+	for k in row:
+		if k == i:
+			break
+		x += (_width(dice[k]) + GAP) * squeeze
 	x += _width(dice[i]) * squeeze * 0.5
-	var y := SHELF.get_center().y if on_shelf else TRAY.get_center().y + 10.0
+	var y := SHELF.get_center().y + (r - (rows.size() - 1) * 0.5) * ROW_STEP
+	if not on_shelf:
+		# row to row: well apart while the tray has room, so they still read
+		# when the view tilts up along the table
+		var step := clampf((TRAY.size.y - 40.0) / rows.size(), ROW_STEP, 40.0)
+		y = TRAY.get_center().y + 10.0 + (r - (rows.size() - 1) * 0.5) * step
 	var w := world(Vector2(x, y))
 	w.y = dice[i].rest_height() if i < dice.size() else 1.0
 	if i < dice.size() and lifted.has(dice[i]) and not on_shelf:
@@ -225,7 +285,7 @@ func d20_value() -> int:
 
 func die_at(p: Vector2):
 	for d in dice:
-		if screen(d.global_position).distance_to(p) < 14.0:
+		if screen(d.global_position).distance_to(p) < 14.0 * Polyhedra.SIZE:
 			return d
 	return null
 
@@ -417,10 +477,11 @@ func _on_hit(other: Node, d) -> void:
 func line_up(dur: float) -> void:
 	if _line_tw != null and _line_tw.is_valid() and _line_tw.is_running():
 		_line_tw.custom_step(9999.0)  # a newer line-up wins: the old slide jumps to its end (and says it's finished)
+	_fit_areas()
 	var tw: Tween = null
 	for i in dice.size():
 		var d = dice[i]
-		var to := Transform3D(d.show_basis(DOWN), _slot(i, kept.has(d) or spent.has(d) or frozen.has(d)))
+		var to := Transform3D(d.show_basis(DOWN), _slot(i, _on_shelf(d)))
 		if dur <= 0.0:
 			d.global_transform = to
 			continue
