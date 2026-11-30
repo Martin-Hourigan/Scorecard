@@ -222,6 +222,15 @@ heavy dice on velvet")
   so it's not just implied" (END TURN by the cup, ringed red once you've
   used a box; the cup only rolls now).
 
+- Enemies as Magic-style cards (Martin: "like magic cards with a small
+  portrait area ... them poking out the top or sides of the image area"):
+  dark frame, name bar, a small picture box the figure leans out of, a line
+  saying what it'll do (HITS 6 / BLOCKS 8 / GROWS 2), health in a box in the
+  bottom corner (12/12). The plates show health as a number too.
+- d20 numbers back to their size on the faces; once the dice stop, a number
+  die (d4, d8, d20...) shows its number big on top (Martin: "make the number
+  on the top appear larger when it's stopped").
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

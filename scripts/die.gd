@@ -140,9 +140,8 @@ func setup(p_sides: int, p_body := Color(0, 0, 0, 0)) -> void:
 			var w := text.length() * 4 - 1
 			var s := maxi(1, mini(int(inr * 1.4 / w), int(inr * 1.2 / (7 if underline else 5))))
 			var at := origin + mid
-			if sides == 20:  # big numbers, to read under the pixel filter (6 and 9 too), nudged off the point
-				s = 3
-				at += Vector2(0, 3 if not underline else 1)
+			if sides == 20:  # nudged off the point, toward the face's middle
+				at += Vector2(0, 2)
 			PixelTex.draw_text(img, text, at, s, Vector2.UP, ink, underline)
 
 		# Faces are CCW from outside; Godot treats clockwise as the front.
