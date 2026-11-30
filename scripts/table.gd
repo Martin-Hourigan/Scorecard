@@ -26,6 +26,7 @@ var dice: Array = []  # Die nodes, d6s first then the d20
 var kept := {}  # die -> true while kept on the shelf
 var spent := {}  # die -> true once used this turn (on the shelf, dimmed)
 var lifted := {}  # die -> true: the box picked on the card would use it (it hops up, tinted)
+var frozen := {}  # die -> true: stuck on 1 this turn (on the shelf, icy)
 var state := "idle"  # idle, rolling, lining
 var _still := 0.0
 var _roll_t := 0.0
@@ -301,7 +302,24 @@ func final_line_up(animate := true) -> void:
 
 ## The dice a throw takes: not kept on the shelf, not spent this turn.
 func rollable() -> Array:
-	return dice.filter(func(d): return not kept.has(d) and not spent.has(d))
+	return dice.filter(func(d): return not kept.has(d) and not spent.has(d) and not frozen.has(d))
+
+
+## Dice stuck on 1 for the turn (the ones before them let go): turned to
+## their 1, iced over, on the shelf.
+func freeze(list: Array) -> void:
+	for d in frozen:
+		if is_instance_valid(d):
+			d.tint = Color.WHITE
+			d.set_dim(false)
+	frozen.clear()
+	for d in list:
+		frozen[d] = true
+		d.turn_up(1)
+		d.set_meta("fixed", 1)
+		d.tint = Color(0.62, 0.8, 1.0)
+		d.set_dim(false)
+	line_up(0.2)
 
 
 ## Throw every die not kept (or spent): gathered above the near edge, then flung in.
@@ -402,7 +420,7 @@ func line_up(dur: float) -> void:
 	var tw: Tween = null
 	for i in dice.size():
 		var d = dice[i]
-		var to := Transform3D(d.show_basis(DOWN), _slot(i, kept.has(d) or spent.has(d)))
+		var to := Transform3D(d.show_basis(DOWN), _slot(i, kept.has(d) or spent.has(d) or frozen.has(d)))
 		if dur <= 0.0:
 			d.global_transform = to
 			continue

@@ -6,10 +6,11 @@ extends Node3D
 ## TEXELS texels per screen pixel, so its writing is finer than the rest.
 
 const HudScript = preload("res://scripts/hud.gd")
+const Data = preload("res://scripts/data.gd")
 const CARD_FRONT := Vector2(58, 78)  # in the 2D art's pixels
 const CARD_BACK := Vector2(48, 64)
 const TEXELS := 2
-const STEP := 2.2  # how high the back row's step is (world units)
+const STEP := 3.0  # how high the back row's step is (world units)
 const ROW_GAP := 3.2  # how far behind the front row the back row stands
 const LEAN := -9.0  # degrees the cards lean back in their holders
 const FAR := -16.0  # the front row stands this far above the screen's top (px, looking down)
@@ -27,7 +28,7 @@ var _wall: Material
 func _ready() -> void:
 	_wood = PixelTex.material(PixelTex.wood_grain(Color(0.42, 0.27, 0.16), 4), "world")
 	_dark_wood = PixelTex.material(PixelTex.wood_grain(Color(0.26, 0.17, 0.11), 6), "world")
-	_wall = PixelTex.material(PixelTex.wood(Color(0.13, 0.1, 0.09), 9), "world")
+	_wall = PixelTex.material(PixelTex.wood(Color(0.26, 0.22, 0.2), 9), "world")
 	_paper = StandardMaterial3D.new()
 	_paper.albedo_color = Color(0.2, 0.16, 0.13)
 	var front := DirectionalLight3D.new()  # lights the card faces from in front, softly
@@ -44,6 +45,7 @@ func build() -> void:
 		if c.has_meta("built"):
 			c.free()
 	slots.clear()
+	_wall.albedo_color = Data.ACTS[game.act].wall  # each act its own room
 	var L: Dictionary = game.L
 	var z_front: float = table.world(Vector2(0, FAR)).z
 	var z_back := z_front - ROW_GAP

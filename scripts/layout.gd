@@ -24,7 +24,7 @@ static func get_layout(upright: bool) -> Dictionary:
 			"upright": true, "size": Vector2i(216, 384), "stage": 170, "strip": 30,
 			"card": Rect2(6, 344, 204, 140), "card_cols": 2, "sheet": true, "peek": 34, "row_h": 17,
 			"you": Rect2(6, 36, 110, 22), "cup": Rect2(166, 36, 42, 46),
-			"charms": Vector2(10, 70), "charms_step": Vector2(10, 0), "charms_wrap": 14,
+			"charms": Vector2(10, 74), "charms_step": Vector2(10, 0), "charms_wrap": 14,
 			"tray": Rect2(6, 90, 186, 202), "shelf": Rect2(6, 296, 186, 28), "stage_x": Vector2(0, 192), "swap": Rect2(195, 236, 19, 24),
 			"end": Rect2(120, 36, 44, 22), "stage_base": 200,
 		}
@@ -32,7 +32,7 @@ static func get_layout(upright: bool) -> Dictionary:
 		"upright": false, "size": Vector2i(384, 216), "stage": 142, "strip": 30,
 		"card": Rect2(4, 34, 150, 178), "card_cols": 2, "row_h": 22,
 		"you": Rect2(326, 34, 54, 22), "cup": Rect2(331, 160, 42, 48),
-		"charms": Vector2(332, 66), "charms_step": Vector2(0, 10), "charms_wrap": 9,
+		"charms": Vector2(332, 72), "charms_step": Vector2(0, 10), "charms_wrap": 9,
 		"tray": Rect2(160, 34, 162, 146), "shelf": Rect2(160, 184, 162, 26), "stage_x": Vector2(156, 358), "swap": Rect2(361, 96, 20, 24),
 		"end": Rect2(326, 136, 54, 18), "stage_base": 150,
 	}

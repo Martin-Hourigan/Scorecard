@@ -674,14 +674,27 @@ func top_face_points() -> PackedVector3Array:
 	return out
 
 
+## Its colour when nothing's happening to it (icy blue when frozen).
+var tint := Color.WHITE
+
+
 ## Spent (used this turn): darkened.
 func set_dim(on: bool) -> void:
-	body_material.albedo_color = Color(0.45, 0.45, 0.45) if on else Color.WHITE
+	body_material.albedo_color = tint * Color(0.45, 0.45, 0.45) if on else tint
 
 
 ## Picked to be used: tinted gold.
 func set_glow(on: bool) -> void:
-	body_material.albedo_color = Color(1.0, 0.88, 0.45) if on else Color.WHITE
+	body_material.albedo_color = Color(1.0, 0.88, 0.45) if on else tint
+
+
+## Turned so the face showing `value` is on top.
+func turn_up(value: int) -> void:
+	var fi := face_values.find(value)
+	if fi < 0:
+		return
+	var n: Vector3 = face_normals[fi].normalized()
+	global_basis = Basis(Quaternion(n, Vector3.UP))
 
 
 ## How high its middle sits when it lies on a face.

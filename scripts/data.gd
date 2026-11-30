@@ -123,15 +123,38 @@ const PLACES := {
 	"rest": {"weight": 16, "from": 2},
 }
 ## Who you meet: groups, each enemy in a place - 0 1 2 the front row (left to
-## right), 3 4 5 the back row behind them. Fights by floor (the first list
-## for floors 1-3, then 4-7), elites, the boss.
-const FIGHTS := [
-	[[["rat", 0], ["rat", 2]], [["wolf", 1]], [["bandit", 0], ["rat", 2]], [["rat", 0], ["rat", 1], ["rat", 2]]],
-	[[["bandit", 0], ["bandit", 2], ["archer", 4]], [["skeleton", 0], ["skeleton", 2]],
-		[["wolf", 0], ["wolf", 1], ["wolf", 2]], [["skeleton", 1], ["archer", 3], ["archer", 5]]],
+## right), 3 4 5 the back row behind them. Three acts, each its own map (MAP
+## floors, then a boss): fights by floor (the first list for floors 1-3, then
+## 4-7), elites, and two bosses - a run meets one of them (the map shows
+## which). Beating an act's boss heals you and leads to the next act.
+## wall: the colour of the wall behind the enemies.
+const ACTS := [
+	{"name": "THE ROAD", "wall": Color(0.5, 0.42, 0.36),
+		"fights": [
+			[[["rat", 0], ["rat", 2]], [["wolf", 1]], [["bandit", 0], ["rat", 2]], [["rat", 0], ["rat", 1], ["rat", 2]],
+				[["spider", 0], ["rat", 2]], [["thief", 1]]],
+			[[["bandit", 0], ["bandit", 2], ["archer", 4]], [["wolf", 0], ["wolf", 1], ["wolf", 2]],
+				[["thief", 0], ["bandit", 2]], [["spider", 0], ["spider", 2], ["drummer", 4]],
+				[["bandit", 1], ["archer", 3], ["drummer", 5]]]],
+		"elites": [[["chief", 1], ["archer", 3], ["archer", 5]], [["thief", 0], ["bandit", 1], ["thief", 2], ["drummer", 4]]],
+		"bosses": [[["ogre", 1], ["drummer", 4]], [["alpha", 1], ["wolf", 0]]]},
+	{"name": "THE CRYPT", "wall": Color(0.36, 0.42, 0.55),
+		"fights": [
+			[[["skeleton", 0], ["skeleton", 2]], [["ghoul", 1]], [["bat", 0], ["bat", 1], ["bat", 2]],
+				[["skeleton", 1], ["priest", 4]]],
+			[[["skeleton", 0], ["skeleton", 2], ["witch", 4]], [["ghoul", 0], ["ghoul", 2], ["priest", 4]],
+				[["bat", 0], ["bat", 2], ["witch", 3], ["priest", 5]], [["skeleton", 1], ["priest", 3], ["witch", 5]]]],
+		"elites": [[["grave_knight", 1], ["bat", 0], ["bat", 2]], [["grave_knight", 1], ["priest", 4]]],
+		"bosses": [[["necromancer", 1], ["skeleton", 3], ["skeleton", 5]], [["bone_king", 1], ["skeleton", 0], ["skeleton", 2]]]},
+	{"name": "THE KEEP", "wall": Color(0.62, 0.3, 0.24),
+		"fights": [
+			[[["knight", 1]], [["knight", 1], ["crossbow", 4]], [["shieldbearer", 1], ["crossbow", 3], ["crossbow", 5]],
+				[["knight", 0], ["mage", 4]]],
+			[[["knight", 0], ["knight", 2], ["mage", 4]], [["shieldbearer", 0], ["knight", 2], ["chaplain", 4]],
+				[["knight", 1], ["crossbow", 3], ["mage", 5]], [["shieldbearer", 1], ["chaplain", 3], ["crossbow", 5]]]],
+		"elites": [[["champion", 1], ["chaplain", 4]], [["knight", 0], ["champion", 1], ["knight", 2]]],
+		"bosses": [[["warlord", 1], ["shieldbearer", 0], ["shieldbearer", 2]], [["drake", 1]]]},
 ]
-const ELITES := [[["knight", 1], ["archer", 3], ["archer", 5]]]
-const BOSS := [["ogre", 1], ["skeleton", 3], ["skeleton", 5]]
 
 ## Gold for a fight won (a fight / an elite, plus up to `spread` more).
 const GOLD := {"fight": 12, "elite": 28, "spread": 6}
@@ -144,13 +167,55 @@ const REST := 0.35  # a rest stop heals this much of your health
 const PLAYER := {"hp": 40, "d6": 5, "rolls": 3}
 
 ## Enemies: what they do, in turn, over and over (shown before they do it).
-## attack n, block n (until their next turn), grow n (their attacks +n).
+##   attack n          hit you for n (their growth added)
+##   attack n k        ...k times (block soaks each)
+##   block n           block n (until their side's next turn)
+##   grow n            their attacks +n from now on
+##   heal n            the most hurt of them (itself too) heals n
+##   rally n           every other one's attacks +n from now on
+##   shield n          every other one gets block n
+##   summon kind       a new one in the first empty place (front row first)
+##   poison n          you lose n at the start of each turn, 1 less each time
+##   freeze n          n of your dice start your next turn stuck on 1
+##   steal n           n fewer rolls next turn
+##   seal n            n boxes on your scorecard can't be used next turn
+##   flee n            it runs off with n of your gold
+## thorns n: you take n each time you hit it. rage: at half health its moves
+## become these (from the first).
 const ENEMIES := {
+	# the road
 	"rat": {"name": "Rat", "hp": 12, "moves": [["attack", 3], ["attack", 4]]},
 	"bandit": {"name": "Bandit", "hp": 22, "moves": [["attack", 5], ["block", 6], ["attack", 7]]},
 	"wolf": {"name": "Wolf", "hp": 18, "moves": [["attack", 4], ["attack", 4], ["grow", 2]]},
 	"archer": {"name": "Archer", "hp": 14, "moves": [["attack", 4], ["attack", 6]]},
-	"knight": {"name": "Knight", "hp": 44, "moves": [["block", 10], ["attack", 12], ["attack", 8]]},
+	"drummer": {"name": "Drummer", "hp": 16, "moves": [["rally", 2], ["attack", 3], ["block", 5]]},
+	"thief": {"name": "Thief", "hp": 15, "moves": [["steal", 1], ["attack", 5], ["flee", 15]]},
+	"spider": {"name": "Spider", "hp": 14, "moves": [["poison", 3], ["attack", 4], ["attack", 3]]},
+	"chief": {"name": "Bandit chief", "hp": 50, "moves": [["rally", 2], ["attack", 6, 2], ["block", 10]]},
+	"ogre": {"name": "Ogre", "hp": 90, "moves": [["attack", 10], ["grow", 3], ["attack", 15], ["block", 12]],
+		"rage": [["attack", 8, 2], ["grow", 3], ["attack", 18]]},
+	"alpha": {"name": "Pack mother", "hp": 80, "moves": [["summon", "wolf"], ["attack", 12], ["grow", 2], ["attack", 6, 2]],
+		"rage": [["summon", "wolf"], ["attack", 7, 3], ["grow", 3]]},
+	# the crypt
 	"skeleton": {"name": "Skeleton", "hp": 24, "moves": [["attack", 6], ["block", 8], ["attack", 6]]},
-	"ogre": {"name": "Ogre", "hp": 90, "moves": [["attack", 10], ["grow", 3], ["attack", 15], ["block", 12]]},
+	"ghoul": {"name": "Ghoul", "hp": 30, "moves": [["attack", 7], ["heal", 8], ["attack", 5]]},
+	"priest": {"name": "Priest", "hp": 22, "moves": [["heal", 10], ["shield", 6], ["attack", 4]]},
+	"witch": {"name": "Witch", "hp": 20, "moves": [["freeze", 2], ["poison", 4], ["attack", 5]]},
+	"bat": {"name": "Bat", "hp": 10, "moves": [["attack", 2, 3], ["attack", 3, 2]]},
+	"grave_knight": {"name": "Grave knight", "hp": 70, "thorns": 3, "moves": [["block", 14], ["attack", 9], ["attack", 5, 2]]},
+	"necromancer": {"name": "Necromancer", "hp": 110, "moves": [["summon", "skeleton"], ["attack", 10], ["shield", 8], ["seal", 1]],
+		"rage": [["summon", "skeleton"], ["attack", 6, 3], ["heal", 15]]},
+	"bone_king": {"name": "Bone king", "hp": 130, "moves": [["attack", 12], ["seal", 2], ["attack", 6, 2], ["block", 15]],
+		"rage": [["attack", 9, 2], ["seal", 2], ["summon", "skeleton"], ["attack", 16]]},
+	# the keep
+	"knight": {"name": "Knight", "hp": 44, "moves": [["block", 10], ["attack", 12], ["attack", 8]]},
+	"crossbow": {"name": "Crossbowman", "hp": 26, "moves": [["attack", 11], ["block", 6]]},
+	"mage": {"name": "Battle mage", "hp": 28, "moves": [["seal", 1], ["attack", 8], ["freeze", 2]]},
+	"shieldbearer": {"name": "Shieldbearer", "hp": 40, "moves": [["shield", 10], ["attack", 6], ["block", 12]]},
+	"chaplain": {"name": "Chaplain", "hp": 30, "moves": [["heal", 12], ["rally", 3], ["attack", 5]]},
+	"champion": {"name": "Champion", "hp": 100, "thorns": 2, "moves": [["attack", 9, 2], ["block", 16], ["grow", 3]]},
+	"warlord": {"name": "Warlord", "hp": 170, "moves": [["rally", 3], ["attack", 7, 3], ["block", 18], ["steal", 1]],
+		"rage": [["attack", 20], ["grow", 4], ["attack", 8, 3]]},
+	"drake": {"name": "Drake", "hp": 160, "moves": [["attack", 16], ["poison", 5], ["block", 20], ["attack", 6, 3]],
+		"rage": [["attack", 9, 3], ["poison", 6], ["attack", 22]]},
 }

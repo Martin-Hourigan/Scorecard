@@ -33,4 +33,4 @@ Tests: `godot --headless --path . --script res://tests/spot.gd`.
 Build: `build_apk.bat`. Release: `python tools/release.py 0.2 "what changed"`.
 Icon: `python tools/make_icon.py`. Charms: little passive bonuses (as many as you find), tokens by your health.
 
-Dev: `--fight <n>` (a 4th-7th floor group), `--boss`, `--look 1`, `--run` (the map), `--charms a,b`, `--enemy <kind>`, `--shop`, `--gear left,right,accessory`, `--equip`, `--upright` (a tall window).
+Dev: `--act <0-2>` (before the others), `--fight <n>` (a 4th-7th floor group), `--boss` / `--boss2`, `--elite <n>`, `--enemy <kind>`, `--look 1`, `--run` (the map), `--charms a,b`, `--enemy <kind>`, `--shop`, `--gear left,right,accessory`, `--equip`, `--upright` (a tall window).

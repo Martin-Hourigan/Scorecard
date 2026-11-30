@@ -57,6 +57,10 @@ var max_hp := 0
 var finds: Array = []  # the three on offer after a fight
 var gold := 0
 var places: Array = []  # the map (see run_map.gd)
+var act := 0  # which act (Data.ACTS) you're in
+var boss_pick := 0  # which of the act's two bosses waits at the top
+var next_act := false  # the act's boss beaten: after its finds, the next act
+var start_act := 0  # dev: --act
 var at := -1  # the place you're at (-1: not on the map yet)
 var shop: Array = []  # [what, price, sold]
 
@@ -73,7 +77,11 @@ var anims: Array = []  # [kind (lunge / slash / claw), enemy place (-1: you), ti
 const ANIM_TIME := 0.3
 const SWAP_SPEED := 6.0  # the view swaps in 1/this s
 var block := 0
-var card: Array = []  # {id, def, used, wrote}
+var poison := 0  # you lose this at the start of your turn (then 1 less)
+var freeze_next := 0  # dice to start your next turn stuck on 1
+var steal_next := 0  # rolls taken from your next turn
+var seal_next := 0  # boxes sealed for your next turn
+var card: Array = []  # {id, def, used, wrote, sealed}
 var rolls_left := 0
 var rolled := false
 var selected := ""
@@ -149,6 +157,9 @@ func _ready() -> void:
 ## --gear a,b,c, --upright (the window stood on end, as a phone held upright).
 func _dev_args() -> void:
 	var args := OS.get_cmdline_args()
+	var ai := args.find("--act")
+	if ai >= 0 and ai + 1 < args.size():
+		start_act = int(args[ai + 1])
 	for i in args.size():
 		var v: String = args[i + 1] if i + 1 < args.size() else ""
 		match args[i]:
@@ -156,12 +167,21 @@ func _dev_args() -> void:
 				DisplayServer.window_set_size(Vector2i(648, 1152))
 			"--run":
 				new_run()
-			"--fight":  # a group from Data.FIGHTS[1] (4-7th floors), by number
+			"--fight":  # a group from the act's 4-7th floors, by number
 				new_run()
-				_start_fight(Data.FIGHTS[1][int(v)])
-			"--boss":
+				_start_fight(Data.ACTS[act].fights[1][int(v)])
+			"--boss":  # the act's first boss (--boss2: its second)
 				new_run()
-				_start_fight(Data.BOSS)
+				_start_fight(Data.ACTS[act].bosses[0])
+			"--boss2":
+				new_run()
+				_start_fight(Data.ACTS[act].bosses[1])
+			"--elite":
+				new_run()
+				_start_fight(Data.ACTS[act].elites[int(v) if v.is_valid_int() else 0])
+			"--enemy":  # one of a kind, alone
+				new_run()
+				_start_fight([[v, 1]])
 			"--selected":  # a box picked on the card (to see who it'd hit)
 				selected = v
 			"--expand":
@@ -172,7 +192,7 @@ func _dev_args() -> void:
 			"--gear":  # left,right,accessory
 				var p := v.split(",")
 				gear = {"left": p[0], "right": p[1], "accessory": p[2] if p.size() > 2 else ""}
-				_start_fight(Data.FIGHTS[0][0])
+				_start_fight(Data.ACTS[act].fights[0][0])
 			"--rest":
 				new_run()
 				bag = ["bow"]
@@ -202,11 +222,24 @@ func new_run() -> void:
 	hp = max_hp
 	gold = 0
 	won = false
+	_start_act(start_act)
+
+
+## An act's map, and which of its bosses waits at the top.
+func _start_act(n: int) -> void:
+	act = n
+	next_act = false
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	places = RunMap.make(rng)
+	boss_pick = rng.randi_range(0, 1)
 	at = -1
 	mode = "map"
+
+
+## The boss of this act (its group).
+func boss_group() -> Array:
+	return Data.ACTS[act].bosses[boss_pick]
 
 
 func count_of(key: String) -> int:
@@ -244,12 +277,12 @@ func travel(i: int) -> void:
 	p.seen = true
 	match p.kind:
 		"fight":
-			var pool: Array = Data.FIGHTS[0 if p.floor < 3 else 1]
+			var pool: Array = Data.ACTS[act].fights[0 if p.floor < 3 else 1]
 			_start_fight(pool.pick_random())
 		"elite":
-			_start_fight(Data.ELITES.pick_random())
+			_start_fight(Data.ACTS[act].elites.pick_random())
 		"boss":
-			_start_fight(Data.BOSS)
+			_start_fight(boss_group())
 		"shop":
 			_open_shop()
 		"rest":
@@ -351,7 +384,7 @@ func _start_fight(group: Array) -> void:
 		enemies.append(null)
 	for g in group:
 		var def: Dictionary = Data.ENEMIES[g[0]]
-		enemies[g[1]] = {"kind": g[0], "def": def, "hp": int(def.hp), "block": 0, "grow": 0, "move": 0, "shake": 0.0}
+		enemies[g[1]] = _new_enemy(g[0])
 	target = -1
 	_auto_target()
 	card.clear()
@@ -360,6 +393,10 @@ func _start_fight(group: Array) -> void:
 		e.wrote = 0
 		card.append(e)
 	block = 0
+	poison = 0
+	freeze_next = 0
+	steal_next = 0
+	seal_next = 0
 	table.set_dice(Rules.dice_for(gear, extra_d6, upgraded))
 	_new_turn()
 	if charms.has("knot"):
@@ -370,8 +407,14 @@ func _start_fight(group: Array) -> void:
 	stage.build()
 
 
+func _new_enemy(kind: String) -> Dictionary:
+	var def: Dictionary = Data.ENEMIES[kind]
+	return {"kind": kind, "def": def, "hp": int(def.hp), "block": 0, "grow": 0, "move": 0, "shake": 0.0, "raged": false}
+
+
 func _new_turn() -> void:
-	rolls_left = Data.PLAYER.rolls + count_of("rolls")
+	rolls_left = maxi(1, Data.PLAYER.rolls + count_of("rolls") - steal_next)
+	steal_next = 0
 	rolled = false
 	acted = false
 	spent.clear()
@@ -380,6 +423,27 @@ func _new_turn() -> void:
 	block = 0
 	_gamble_done = false
 	table.release_all()
+	# what they did to your turn: dice stuck on 1, boxes sealed
+	var cold: Array = table.dice.filter(func(d): return d.sides != 20 and not d.read_down)
+	cold.shuffle()
+	table.freeze(cold.slice(0, freeze_next))
+	freeze_next = 0
+	for e in card:
+		e.sealed = false
+	var open: Array = card.filter(func(e): return not e.used)
+	open.shuffle()
+	for e in open.slice(0, seal_next):
+		e.sealed = true
+	seal_next = 0
+	if poison > 0:  # poisoned: it bites, then wanes
+		hp -= poison
+		_pop(-1, "-%d" % poison, Color(0.45, 0.7, 0.3))
+		shake.you = 0.25
+		poison -= 1
+		if hp <= 0:
+			hp = 0
+			mode = "over"
+			won = false
 
 
 func alive(i: int) -> bool:
@@ -427,8 +491,13 @@ func targets_for(def: Dictionary) -> Array:
 
 
 func intent(i: int) -> Array:
-	var moves: Array = enemies[i].def.moves
+	var moves: Array = moves_of(enemies[i])
 	return moves[enemies[i].move % moves.size()]
+
+
+## An enemy's moves now (its rage ones once it has raged).
+func moves_of(e: Dictionary) -> Array:
+	return e.def.rage if e.get("raged", false) else e.def.moves
 
 
 # ── Your turn ──────────────────────────────────────────────────────────────────
@@ -493,6 +562,8 @@ func _on_settled() -> void:
 
 func _value(i: int) -> int:
 	var d = table.dice[i]
+	if table.frozen.has(d):
+		return 1
 	if not fixed_d6.is_empty():
 		return int(d.get_meta("fixed", 1))
 	return d.read_value()
@@ -523,6 +594,8 @@ func d20() -> int:
 ## What a box would do with the dice left (-1: its pattern isn't there). The
 ## whetstone's +2 on the pair row counts.
 func preview(entry: Dictionary) -> int:
+	if entry.get("sealed", false):
+		return -1
 	var n := Rules.amount(entry.def, dice_values(), d20())
 	if n >= 0 and entry.id == "pair" and charms.has("whetstone"):
 		n += Data.CHARM_NUMBERS.whetstone
@@ -530,7 +603,7 @@ func preview(entry: Dictionary) -> int:
 
 
 func toggle_keep(d) -> void:
-	if mode == "fight" and rolled and rolls_left > 0 and not busy and not table.spent.has(d):
+	if mode == "fight" and rolled and rolls_left > 0 and not busy and not table.spent.has(d) and not table.frozen.has(d):
 		table.toggle_keep(d)
 
 
@@ -599,6 +672,8 @@ func use_box(id: String) -> void:
 			"damage":
 				for t in targets_for(e.def):
 					hit_enemy(t, n)
+				if mode != "fight":  # thorns: you fell
+					return
 			"block":
 				block += n
 				_pop(-1, "+%d" % n, Color(0.55, 0.7, 0.85))
@@ -661,6 +736,18 @@ func hit_enemy(i: int, n: int) -> void:
 	e.shake = 0.25
 	anims.append(["slash", i, ANIM_TIME])
 	_pop(i, "-%d" % (n - soak), Pal.RED if n > soak else Color(0.55, 0.7, 0.85))
+	if e.def.has("thorns") and n > 0:  # thorns: it hurts to hit
+		hp = maxi(0, hp - int(e.def.thorns))
+		shake.you = 0.2
+		_pop(-1, "-%d" % e.def.thorns, Pal.RED)
+		if hp <= 0:
+			mode = "over"
+			won = false
+	if e.def.has("rage") and not e.raged and e.hp > 0 and e.hp * 2 <= int(e.def.hp):  # at half health: it rages
+		e.raged = true
+		e.move = 0
+		e.shake = 0.6
+		_pop(i, "RAGE", Pal.RED)
 
 
 func end_turn() -> void:
@@ -674,37 +761,79 @@ func end_turn() -> void:
 func _enemy_turn() -> void:
 	busy = true
 	selected = ""
+	for i in 6:  # their blocks (and shields) from last time are gone
+		if alive(i):
+			enemies[i].block = 0
+			enemies[i].erase("fresh")
 	for i in 6:
-		if not alive(i):
+		if not alive(i) or enemies[i].has("fresh"):  # just summoned: it waits a turn
 			continue
 		if fixed_d6.is_empty():
 			await get_tree().create_timer(ENEMY_BEAT).timeout
 			if mode != "fight":
 				return
 		var e: Dictionary = enemies[i]
-		e.block = 0
 		var m := intent(i)
+		e.move += 1
 		match m[0]:
 			"attack":
-				anims.append(["lunge", i, ANIM_TIME])
-				if fixed_d6.is_empty():
-					await get_tree().create_timer(ANIM_TIME * 0.5).timeout  # the blow lands mid-lunge
-					if mode != "fight":
-						return
-				anims.append(["claw", -1, ANIM_TIME])
-				var n: int = m[1] + e.grow
-				var soak := mini(block, n)
-				block -= soak
-				hp -= n - soak
-				if n - soak > 0:
-					shake.you = 0.25
-				_pop(-1, "-%d" % (n - soak), Pal.RED)
-				e.shake = 0.2
+				for k in (m[2] if m.size() > 2 else 1):
+					anims.append(["lunge", i, ANIM_TIME])
+					if fixed_d6.is_empty():
+						await get_tree().create_timer(ANIM_TIME * 0.5).timeout  # the blow lands mid-lunge
+						if mode != "fight":
+							return
+					anims.append(["claw", -1, ANIM_TIME])
+					var n: int = m[1] + e.grow
+					var soak := mini(block, n)
+					block -= soak
+					hp -= n - soak
+					if n - soak > 0:
+						shake.you = 0.25
+					_pop(-1, "-%d" % (n - soak), Pal.RED)
+					e.shake = 0.2
+					if hp <= 0:
+						break
 			"block":
-				e.block = m[1]
+				e.block += m[1]
 			"grow":
 				e.grow += m[1]
-		e.move += 1
+			"heal":  # the most hurt of them
+				var best := -1
+				for j in 6:
+					if alive(j) and enemies[j].def.hp - enemies[j].hp > (enemies[best].def.hp - enemies[best].hp if best >= 0 else 0):
+						best = j
+				if best >= 0:
+					var f: Dictionary = enemies[best]
+					var got: int = mini(m[1], int(f.def.hp) - f.hp)
+					f.hp += got
+					_pop(best, "+%d" % got, Color(0.5, 0.8, 0.45))
+			"rally":
+				for j in 6:
+					if alive(j) and j != i:
+						enemies[j].grow += m[1]
+						_pop(j, "+%d" % m[1], Color(0.6, 0.4, 0.7))
+			"shield":
+				for j in 6:
+					if alive(j) and j != i:
+						enemies[j].block += m[1]
+			"summon":
+				_summon(m[1])
+			"poison":
+				poison += m[1]
+				shake.you = 0.2
+			"freeze":
+				freeze_next += m[1]
+			"steal":
+				steal_next += m[1]
+			"seal":
+				seal_next += m[1]
+			"flee":  # off with your gold
+				var took: int = mini(gold, m[1])
+				gold -= took
+				_pop(i, "-%d GOLD" % took, Pal.GOLD)
+				e.hp = 0
+				e.fled = true
 		if hp <= 0:
 			break
 	busy = false
@@ -713,15 +842,32 @@ func _enemy_turn() -> void:
 		mode = "over"
 		won = false
 		return
+	if not any_alive():  # the last of them ran off
+		_enemy_down()
+		return
+	_auto_target()
 	_new_turn()
 
 
+## A new one at the table: the first empty place, the front row first.
+func _summon(kind: String) -> void:
+	for j in [0, 1, 2, 3, 4, 5]:
+		if not alive(j):
+			enemies[j] = _new_enemy(kind)
+			enemies[j].fresh = true
+			stage.build()
+			_pop(j, "!", Pal.RED)
+			return
+
+
 func _enemy_down() -> void:
-	if place_kind() == "boss" or at < 0:
+	var boss := place_kind() == "boss"
+	if at < 0 or (boss and act >= Data.ACTS.size() - 1):  # the last boss: the run is won
 		mode = "over"
 		won = true
 		return
-	var elite := place_kind() == "elite"
+	next_act = boss
+	var elite := place_kind() == "elite" or boss
 	var got: int = Data.GOLD.elite if elite else Data.GOLD.fight
 	got += randi_range(0, Data.GOLD.spread)
 	gold += got
@@ -760,6 +906,9 @@ func done_equipping() -> void:
 	if mode != "equip":
 		return
 	mode = "map"
+	if next_act:  # on to the next act, healed
+		hp = max_hp
+		_start_act(act + 1)
 
 
 ## Put a bag item in a slot. A hand item in either hand, a two-handed one

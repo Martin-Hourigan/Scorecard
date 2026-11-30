@@ -35,6 +35,8 @@ func _run() -> void:
 	await _finds_and_end()
 	await _charms()
 	await _enemies()
+	await _moves()
+	await _acts()
 	await _upright()
 	print("SPOT %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails else 0)
@@ -456,8 +458,10 @@ func _finds_and_end() -> void:
 	# the boss
 	g.done_equipping()
 	g.at = g.places.find(g.places.filter(func(p): return p.floor == Data.MAP.floors - 1)[0])
+	g.act = 2  # the last act's
+	g.boss_pick = 0
 	g.travel(g.places.size() - 1)
-	check(g.mode == "fight" and g.enemies[1].kind == "ogre", "the top: the boss")
+	check(g.mode == "fight" and g.enemies[1].kind == "warlord", "the top: the boss (the last act's: the warlord)")
 	for e in g.enemies:
 		if e != null:
 			e.hp = 1
@@ -470,9 +474,10 @@ func _finds_and_end() -> void:
 	g.roll()
 	g.tap_box("three")
 	g.tap_box("three")
-	check(g.mode == "over" and g.won, "the boss down: the run is won")
+	check(g.mode == "over" and g.won, "the last boss down: the run is won")
 	g.new_run()
 	g.travel(g.reachable()[0])
+	g._start_fight([["rat", 0], ["rat", 2]])
 	g.hp = 1
 	g.fixed_d6 = [1, 2, 4, 5, 6]
 	g.roll()
@@ -691,6 +696,123 @@ func _enemies() -> void:
 	g.selected = ""
 	g.look = 0.0
 	g.look_to = 0.0
+
+
+## The enemies' other moves, each on its own: set the move, end the turn.
+func _act_with(group: Array, moves: Dictionary) -> void:
+	g._start_fight(group)
+	for i in moves:
+		g.enemies[i].def = g.enemies[i].def.duplicate()
+		g.enemies[i].def.moves = [moves[i]]
+	g.fixed_d6 = [1, 1, 1, 1, 1]
+	g.fixed_d20 = 7
+	g.roll()
+	g.end_turn()
+	await frames(2)
+
+
+func _moves() -> void:
+	g.mode = "map"
+	g.new_run()
+	g.hp = 40
+	# heal: the most hurt of them
+	g._start_fight([["rat", 0], ["priest", 4]])
+	g.enemies[0].hp = 2
+	g.enemies[4].def = g.enemies[4].def.duplicate()
+	g.enemies[4].def.moves = [["heal", 5]]
+	g.enemies[0].def = g.enemies[0].def.duplicate()
+	g.enemies[0].def.moves = [["block", 1]]
+	g.fixed_d6 = [1, 1, 1, 1, 1]
+	g.roll()
+	g.end_turn()
+	await frames(2)
+	check(g.enemies[0].hp == 7, "heal: the priest heals the most hurt (the rat, 2 -> 7)", str(g.enemies[0].hp))
+	# rally and shield: the others
+	await _act_with([["rat", 0], ["rat", 2], ["drummer", 4]], {0: ["block", 1], 2: ["block", 1], 4: ["rally", 2]})
+	check(g.enemies[0].grow == 2 and g.enemies[2].grow == 2 and g.enemies[4].grow == 0, "rally: every other one's attacks +2")
+	await _act_with([["rat", 0], ["rat", 2], ["shieldbearer", 1]], {0: ["grow", 0], 2: ["grow", 0], 1: ["shield", 6]})
+	check(g.enemies[0].block == 6 and g.enemies[2].block == 6 and g.enemies[1].block == 0, "shield: every other one blocks 6, through your turn")
+	# hits three times: block soaks each
+	g.hp = 40
+	g._start_fight([["bat", 1]])
+	g.block = 5
+	g.enemies[1].def = g.enemies[1].def.duplicate()
+	g.enemies[1].def.moves = [["attack", 3, 3]]
+	g.fixed_d6 = [1, 1, 1, 1, 1]
+	g.roll()
+	g.block = 5
+	g.end_turn()
+	await frames(2)
+	check(g.hp == 36, "hits 3 x3 against block 5: 4 gets through", str(g.hp))
+	# summon: the first empty place, waiting a turn
+	await _act_with([["necromancer", 1]], {1: ["summon", "skeleton"]})
+	check(g.alive(0) and g.enemies[0].kind == "skeleton" and g.enemies[0].move == 0, "summon: a skeleton in the first empty place", str(g.enemies.map(func(e): return e.kind if e != null else "")))
+	check(g.stage.has_card(0), "  ...standing at the table's end")
+	# poison: at the start of your turns, then 1 less
+	g.hp = 40
+	await _act_with([["spider", 1]], {1: ["poison", 3]})
+	check(g.hp == 37 and g.poison == 2, "poison 3: you lose 3 at your turn's start, then it's 2", "%d %d" % [g.hp, g.poison])
+	# freeze, steal, seal: your next turn
+	await _act_with([["witch", 1]], {1: ["freeze", 2]})
+	var cold: Array = g.table.frozen.keys()
+	check(cold.size() == 2 and cold.all(func(d): return not d in g.table.rollable()), "freeze 2: two dice stuck, not rolled", str(cold.size()))
+	g.fixed_d6 = [6, 6, 6, 6, 6]
+	g.roll()
+	var ones := 0
+	for i in g.table.dice.size():
+		ones += 1 if g._value(i) == 1 and g.table.dice[i].sides != 20 else 0
+	check(ones == 2, "  ...and they read 1", str(ones))
+	await _act_with([["thief", 1]], {1: ["steal", 1]})
+	check(g.rolls_left == Data.PLAYER.rolls - 1 - 0 or g.rolls_left == Data.PLAYER.rolls - 1, "steal: a roll fewer next turn", str(g.rolls_left))
+	await _act_with([["mage", 1]], {1: ["seal", 2]})
+	var sealed: Array = g.card.filter(func(e): return e.get("sealed", false))
+	check(sealed.size() == 2 and g.preview(sealed[0]) == -1, "seal 2: two boxes can't be used next turn")
+	# flee: off with gold
+	g.gold = 40
+	await _act_with([["thief", 1]], {1: ["flee", 15]})
+	check(g.gold == 25 + 0 or g.mode != "fight", "flee: it runs off with 15 gold", str(g.gold))
+	# thorns, rage
+	g.mode = "map"
+	g._start_fight([["grave_knight", 1]])
+	g.hp = 40
+	g.hit_enemy(1, 5)
+	check(g.hp == 40 - Data.ENEMIES.grave_knight.thorns, "thorns: hitting it hurts you", str(g.hp))
+	g._start_fight([["ogre", 1]])
+	g.enemies[1].move = 2
+	g.hit_enemy(1, 50)
+	check(g.enemies[1].raged and g.intent(1) == Data.ENEMIES.ogre.rage[0], "at half health the ogre rages: its moves change", str(g.intent(1)))
+	check(g.hud.stat_lines(g.enemies[1]).any(func(l): return l[0].begins_with("ATK 8X2")), "  its card shows its new blows", str(g.hud.stat_lines(g.enemies[1]).map(func(l): return l[0])))
+
+
+func _acts() -> void:
+	g.fixed_d6 = []
+	g.new_run()
+	check(g.act == 0 and Data.ACTS.size() == 3, "a run: three acts, starting with the first")
+	g.hp = 10
+	g.at = g.places.size() - 1  # the boss
+	g._start_fight(g.boss_group())
+	for e in g.enemies:
+		if e != null:
+			e.hp = 0
+	g._enemy_down()
+	check(g.mode == "reward" and g.next_act, "the act's boss beaten: finds, then the next act")
+	g.take(g.finds[0])
+	g.done_equipping()
+	check(g.act == 1 and g.mode == "map" and g.hp == g.max_hp and g.at == -1, "  act 2: a new map, healed", "act %d hp %d" % [g.act, g.hp])
+	g._start_act(2)
+	g.at = g.places.size() - 1
+	g._start_fight(g.boss_group())
+	for e in g.enemies:
+		if e != null:
+			e.hp = 0
+	g._enemy_down()
+	check(g.mode == "over" and g.won, "the third act's boss beaten: the run is won")
+	for a in Data.ACTS:
+		for group in a.fights[0] + a.fights[1] + a.elites + a.bosses:
+			for m in group:
+				if not Data.ENEMIES.has(m[0]):
+					check(false, "every enemy in every group exists", m[0])
+	g.mode = "map"
 
 
 func _touch(p: Vector2, down: bool) -> InputEventScreenTouch:

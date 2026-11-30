@@ -263,6 +263,28 @@ heavy dice on velvet")
   only while looking down. MY CALLS: the 24 deg tilt, card sizes, step height,
   the wall, holders' look, the half-size stat lines.
 
+- THREE ACTS (Martin: "more floors and bosses and enemies that do more
+  interesting things, buffs, heals"; "make assumptions"): THE ROAD, THE
+  CRYPT, THE KEEP - each its own 7-floor map, two possible bosses (the run
+  meets one; its name on the map), the wall behind the enemies tinted per
+  act. An act's boss beaten: finds (equipment + a charm, like an elite),
+  then the next act's map, healed to full. The third boss wins the run.
+- New moves (data.gd ENEMIES): hits n xk, heal (the most hurt of them),
+  rally (the others' attacks +n), shield (the others block n), summon (a new
+  one in the first empty place; it waits a turn), poison (you lose n at your
+  turn's start, 1 less each time), freeze (n dice stuck on 1 next turn, iced
+  blue on the shelf), steal (a roll fewer next turn), seal (n boxes hatched
+  red, unusable next turn), flee (runs off with gold). Passive thorns n (you
+  take n when you hit it). Bosses RAGE at half health: new moves.
+  Enemy blocks now all reset when their side's turn starts (so shields last
+  through your turn).
+- New enemies: drummer, thief, spider, bandit chief (elite), pack mother
+  (boss); ghoul, priest, witch, bat, grave knight (elite, thorns),
+  necromancer + bone king (bosses); crossbowman, battle mage, shieldbearer,
+  chaplain, champion (elite, thorns), warlord + drake (bosses).
+  MY CALLS: every number, every group, who's in which act, the rage moves,
+  heal to full between acts, the act names and wall colours, the pictures.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

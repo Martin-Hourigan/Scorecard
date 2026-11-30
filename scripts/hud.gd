@@ -319,7 +319,7 @@ func _draw() -> void:
 		_paper(Rect2(c.x - 72, c.y - 30, 144, 60))
 		_text_mid(c.x, c.y - 16, "THE RUN IS WON" if game.won else "YOU FELL", Pal.INK, 2)
 		var floor_at: int = game.places[game.at].floor + 1 if game.at >= 0 else 0
-		_text_mid(c.x, c.y + 8, "FLOOR %d OF %d" % [floor_at, Data.MAP.floors + 1], Pal.PENCIL)
+		_text_mid(c.x, c.y + 8, "ACT %d  FLOOR %d" % [game.act + 1, floor_at], Pal.PENCIL)
 		_text_mid(c.x, c.y + 18, "TAP", Pal.PENCIL)
 	draw_set_transform(Vector2.ZERO)
 	_draw_stage()
@@ -383,6 +383,19 @@ func _draw_card() -> void:
 				draw_rect(Rect2(Vector2(rc.end.x - 15, y + 9), Vector2(1, 3)), Pal.PENCIL)
 		if game.selected == r[0]:  # ringed in pencil
 			draw_rect(rc.grow(-1), Pal.RED, false, 1.0)
+		if e.get("sealed", false):  # sealed for the turn: hatched over in red
+			draw_rect(rc.grow(-1), Color(HUD_SEAL, 0.12))
+			var x0 := int(rc.position.x) + 1
+			while x0 < rc.end.x - 1:
+				for k in int(rc.size.y) - 3:
+					var px := x0 + k
+					if px < rc.end.x - 1:
+						draw_rect(Rect2(px, rc.position.y + 1 + k, 1, 1), Color(HUD_SEAL, 0.55))
+				x0 += 6
+			draw_rect(rc.grow(-1), HUD_SEAL, false, 1.0)
+
+
+const HUD_SEAL := Color(0.6, 0.22, 0.15)
 
 
 ## A die drawn small on the card: its colour, its number. Returns its width.
@@ -442,11 +455,111 @@ func _portrait(pic: Rect2, kind: String) -> void:
 			draw_rect(Rect2(c + Vector2(-6, 0), Vector2(2, 2)), Pal.GOLD)
 			draw_rect(Rect2(c + Vector2(5, 0), Vector2(2, 2)), Pal.GOLD)
 		"knight":
-			draw_circle(c + Vector2(0, 16), 11.0, Color(0.42, 0.44, 0.5))
-			draw_rect(Rect2(c + Vector2(-11, -18), Vector2(22, 26)), Color(0.6, 0.62, 0.68))
-			draw_rect(Rect2(c + Vector2(-9, -6), Vector2(18, 2)), Color(0.08, 0.08, 0.1))
-			draw_rect(Rect2(c + Vector2(-1, -18), Vector2(2, 26)), Color(0.48, 0.5, 0.56))
-			draw_rect(Rect2(c + Vector2(-2, -22), Vector2(4, 4)), Pal.RED)
+			_helmed(c, Color(0.6, 0.62, 0.68), Pal.RED)
+		"drummer":
+			_hooded(c, Color(0.6, 0.25, 0.2))
+			draw_rect(Rect2(c + Vector2(-9, 7), Vector2(18, 10)), Color(0.78, 0.62, 0.36))
+			draw_rect(Rect2(c + Vector2(-9, 7), Vector2(18, 2)), Pal.BONE)
+			for k in 4:
+				draw_rect(Rect2(c + Vector2(-8 + k * 5, 10), Vector2(1, 6)), Pal.RED.darkened(0.3))
+			draw_line(c + Vector2(-14, -6), c + Vector2(-4, 6), Color(0.85, 0.8, 0.7))
+			draw_line(c + Vector2(14, -6), c + Vector2(4, 6), Color(0.85, 0.8, 0.7))
+		"thief":
+			_hooded(c, Color(0.28, 0.28, 0.3), Pal.GOLD)
+			draw_line(c + Vector2(10, 12), c + Vector2(18, 2), Color(0.85, 0.85, 0.9))
+			draw_rect(Rect2(c + Vector2(8, 12), Vector2(4, 2)), Color(0.45, 0.3, 0.2))
+		"spider":
+			for s in [-1, 1]:
+				for k in 4:
+					var a := c + Vector2(s * 6, 2 + k * 3)
+					draw_line(a, a + Vector2(s * 12, -8 + k * 5), Color(0.2, 0.15, 0.2))
+					draw_line(a + Vector2(s * 12, -8 + k * 5), a + Vector2(s * 16, 4 + k * 4), Color(0.2, 0.15, 0.2))
+			draw_circle(c + Vector2(0, 10), 10.0, Color(0.25, 0.18, 0.25))
+			draw_circle(c + Vector2(0, -2), 6.0, Color(0.3, 0.22, 0.3))
+			for k in 2:
+				draw_rect(Rect2(c + Vector2(-3 + k * 4, -4), Vector2(2, 2)), Pal.RED)
+			draw_rect(Rect2(c + Vector2(-2, 8), Vector2(4, 4)), Pal.RED.darkened(0.2))
+		"chief":
+			_portrait(pic, "bandit")
+			_crown(c + Vector2(0, -21))
+		"alpha":
+			draw_circle(c + Vector2(0, 8), 17.0, Color(0.28, 0.26, 0.3))
+			_portrait(pic, "wolf")
+			draw_rect(Rect2(c + Vector2(-6, 0), Vector2(2, 2)), Pal.RED)
+			draw_rect(Rect2(c + Vector2(5, 0), Vector2(2, 2)), Pal.RED)
+			draw_rect(Rect2(c + Vector2(4, -5), Vector2(1, 8)), Pal.BONE)
+		"ghoul":
+			draw_circle(c + Vector2(0, 14), 15.0, Color(0.45, 0.52, 0.42))
+			draw_circle(c + Vector2(-2, -2), 11.0, Color(0.6, 0.66, 0.55))
+			draw_rect(Rect2(c + Vector2(-8, -5), Vector2(4, 4)), Color(0.12, 0.1, 0.1))
+			draw_rect(Rect2(c + Vector2(2, -5), Vector2(4, 4)), Color(0.12, 0.1, 0.1))
+			draw_rect(Rect2(c + Vector2(-6, 3), Vector2(10, 4)), Color(0.25, 0.08, 0.08))
+			for k in 3:
+				draw_rect(Rect2(c + Vector2(-5 + k * 3, 3), Vector2(1, 2)), Pal.BONE)
+		"priest":
+			_hooded(c, Color(0.85, 0.82, 0.74), Pal.INK)
+			draw_rect(Rect2(c + Vector2(-1, 6), Vector2(3, 11)), Pal.GOLD)
+			draw_rect(Rect2(c + Vector2(-4, 9), Vector2(9, 3)), Pal.GOLD)
+		"witch":
+			_hooded(c, Color(0.4, 0.25, 0.5), Color(0.5, 0.9, 0.4), true)
+			draw_rect(Rect2(c + Vector2(-15, 4), Vector2(30, 2)), Color(0.3, 0.18, 0.38))
+		"bat":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-4, 0), c + Vector2(-26, -12), c + Vector2(-20, 4), c + Vector2(-12, 2), c + Vector2(-6, 8)]), Color(0.25, 0.2, 0.25))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(4, 0), c + Vector2(26, -12), c + Vector2(20, 4), c + Vector2(12, 2), c + Vector2(6, 8)]), Color(0.25, 0.2, 0.25))
+			draw_circle(c + Vector2(0, 2), 7.0, Color(0.3, 0.24, 0.3))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-6, -3), c + Vector2(-4, -10), c + Vector2(-2, -4)]), Color(0.3, 0.24, 0.3))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(6, -3), c + Vector2(4, -10), c + Vector2(2, -4)]), Color(0.3, 0.24, 0.3))
+			draw_rect(Rect2(c + Vector2(-3, 0), Vector2(2, 2)), Pal.RED)
+			draw_rect(Rect2(c + Vector2(2, 0), Vector2(2, 2)), Pal.RED)
+		"grave_knight":
+			_helmed(c, Color(0.38, 0.45, 0.4), Color(0.3, 0.5, 0.3))
+			for k in 4:
+				draw_rect(Rect2(c + Vector2(-10 + k * 6, -18 + (k % 2) * 3), Vector2(3, 2)), Color(0.3, 0.5, 0.25))
+		"necromancer":
+			_hooded(c, Color(0.15, 0.13, 0.18), Color(0.5, 0.9, 0.4))
+			draw_line(c + Vector2(-16, -14), c + Vector2(-16, 22), Color(0.5, 0.4, 0.3))
+			draw_circle(c + Vector2(-16, -16), 4.0, Pal.BONE)
+			draw_rect(Rect2(c + Vector2(-18, -17), Vector2(1, 1)), Pal.INK)
+			draw_rect(Rect2(c + Vector2(-15, -17), Vector2(1, 1)), Pal.INK)
+		"bone_king":
+			_portrait(pic, "skeleton")
+			_crown(c + Vector2(0, -18))
+		"crossbow":
+			_helmed(c, Color(0.55, 0.57, 0.6), Color(0.3, 0.45, 0.65))
+			draw_rect(Rect2(c + Vector2(-18, 14), Vector2(36, 2)), Color(0.5, 0.35, 0.2))
+			draw_rect(Rect2(c + Vector2(-1, 10), Vector2(2, 10)), Color(0.4, 0.28, 0.16))
+		"mage":
+			_hooded(c, Color(0.25, 0.35, 0.65), Color(0.6, 0.85, 1.0), true)
+			draw_rect(Rect2(c + Vector2(13, -8), Vector2(3, 3)), Color(0.6, 0.85, 1.0))
+			draw_rect(Rect2(c + Vector2(12, -2), Vector2(1, 1)), Color(0.6, 0.85, 1.0))
+			draw_rect(Rect2(c + Vector2(17, -12), Vector2(1, 1)), Color(0.6, 0.85, 1.0))
+		"shieldbearer":
+			_helmed(c, Color(0.58, 0.6, 0.66), Pal.GOLD)
+			draw_rect(Rect2(c + Vector2(-14, 2), Vector2(16, 20)), Color(0.55, 0.38, 0.22))
+			draw_rect(Rect2(c + Vector2(-14, 2), Vector2(16, 20)), Color(0.75, 0.75, 0.78), false, 1.0)
+			draw_rect(Rect2(c + Vector2(-7, 8), Vector2(2, 8)), Pal.GOLD)
+		"chaplain":
+			_hooded(c, Color(0.8, 0.74, 0.6), Pal.INK)
+			draw_rect(Rect2(c + Vector2(-1, 6), Vector2(3, 11)), Pal.RED)
+			draw_rect(Rect2(c + Vector2(-4, 9), Vector2(9, 3)), Pal.RED)
+		"champion":
+			_helmed(c, Color(0.78, 0.66, 0.34), Pal.BONE)
+			draw_rect(Rect2(c + Vector2(-4, -27), Vector2(8, 5)), Pal.BONE)
+		"warlord":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-11, -14), c + Vector2(-22, -26), c + Vector2(-14, -10)]), Pal.BONE)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(11, -14), c + Vector2(22, -26), c + Vector2(14, -10)]), Pal.BONE)
+			_helmed(c, Color(0.32, 0.31, 0.33), Pal.RED)
+		"drake":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-10, -12), c + Vector2(-16, -26), c + Vector2(-4, -14)]), Color(0.85, 0.8, 0.65))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(10, -12), c + Vector2(16, -26), c + Vector2(4, -14)]), Color(0.85, 0.8, 0.65))
+			draw_circle(c + Vector2(0, -4), 12.0, Color(0.68, 0.2, 0.15))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 0), c + Vector2(9, 0), c + Vector2(5, 20), c + Vector2(-5, 20)]), Color(0.72, 0.24, 0.16))
+			draw_rect(Rect2(c + Vector2(-8, -7), Vector2(4, 2)), Pal.GOLD)
+			draw_rect(Rect2(c + Vector2(5, -7), Vector2(4, 2)), Pal.GOLD)
+			draw_rect(Rect2(c + Vector2(-4, 17), Vector2(2, 2)), Color(0.2, 0.05, 0.05))
+			draw_rect(Rect2(c + Vector2(3, 17), Vector2(2, 2)), Color(0.2, 0.05, 0.05))
+			for k in 3:
+				draw_rect(Rect2(c + Vector2(-4 + k * 3, 12), Vector2(1, 3)), Pal.BONE)
 		"archer":  # a green hood, a bow across
 			draw_circle(c + Vector2(0, 16), 14.0, Color(0.3, 0.42, 0.25))
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-11, 6), c + Vector2(0, -18), c + Vector2(11, 6)]), Color(0.36, 0.5, 0.3))
@@ -472,6 +585,31 @@ func _portrait(pic: Rect2, kind: String) -> void:
 			draw_rect(Rect2(c + Vector2(6, 8), Vector2(2, 4)), Pal.BONE)
 
 
+## A hooded figure: robe, hood (pointed: a hat), a shadowed face, two eyes.
+func _hooded(c: Vector2, cloak: Color, eyes := Pal.BONE, pointed := false) -> void:
+	draw_circle(c + Vector2(0, 16), 14.0, cloak.darkened(0.15))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-11, 6), c + Vector2(0, -27 if pointed else -18), c + Vector2(11, 6)]), cloak)
+	draw_circle(c + Vector2(0, -1), 5.0, Color(0.1, 0.09, 0.08))
+	draw_rect(Rect2(c + Vector2(-3, -2), Vector2(2, 1)), eyes)
+	draw_rect(Rect2(c + Vector2(2, -2), Vector2(2, 1)), eyes)
+
+
+## A helmeted figure: shoulders, a great helm with a slit, a crest on top.
+func _helmed(c: Vector2, metal: Color, crest: Color) -> void:
+	draw_circle(c + Vector2(0, 16), 11.0, metal.darkened(0.3))
+	draw_rect(Rect2(c + Vector2(-11, -18), Vector2(22, 26)), metal)
+	draw_rect(Rect2(c + Vector2(-9, -6), Vector2(18, 2)), Color(0.08, 0.08, 0.1))
+	draw_rect(Rect2(c + Vector2(-1, -18), Vector2(2, 26)), metal.darkened(0.2))
+	draw_rect(Rect2(c + Vector2(-2, -22), Vector2(4, 4)), crest)
+
+
+func _crown(at: Vector2) -> void:
+	draw_rect(Rect2(at + Vector2(-7, 2), Vector2(15, 3)), Pal.GOLD)
+	for k in 3:
+		draw_rect(Rect2(at + Vector2(-7 + k * 6, -1), Vector2(3, 3)), Pal.GOLD)
+	draw_rect(Rect2(at + Vector2(-1, 3), Vector2(2, 1)), Pal.RED)
+
+
 func _shield(at: Vector2, n: int) -> void:
 	draw_rect(Rect2(at, Vector2(9, 7)), Color(0.45, 0.55, 0.65))
 	draw_rect(Rect2(at + Vector2(2, 7), Vector2(5, 2)), Color(0.45, 0.55, 0.65))
@@ -495,6 +633,11 @@ func _draw_you() -> void:
 	_coin(r.position + Vector2(r.size.x - 22, 14), game.gold)
 	if game.block > 0:
 		_shield(r.position + Vector2(48, 6), game.block)
+	if game.poison > 0:  # poisoned: a green drop and how much, just under
+		var chip := Rect2(r.position.x, r.end.y + 1, 24, 9)
+		_paper(chip, Color(0.82, 0.88, 0.7))
+		_move_icon(chip.position + Vector2(4, 5), "poison", VENOM)
+		_text(chip.position + Vector2(9, 2), str(game.poison), VENOM.darkened(0.3))
 	_ride(game.L.charms.y)
 	_draw_charms()
 	# END TURN: a paper button by the cup, inked in when you can
@@ -790,7 +933,7 @@ func _tap_map(p: Vector2) -> void:
 func _draw_map() -> void:
 	var sheet := _map_sheet()
 	_paper(sheet)
-	_text(sheet.position + Vector2(6, 6), "THE WAY UP", Pal.INK)
+	_text(sheet.position + Vector2(6, 6), Data.ACTS[game.act].name, Pal.INK)
 	var hp_text := "%d/%d" % [game.hp, game.max_hp]
 	_text(Vector2(sheet.end.x - 6 - Pal.width(hp_text) - 30, sheet.position.y + 6), hp_text, Pal.RED)
 	_coin(Vector2(sheet.end.x - 26, sheet.position.y + 7), game.gold)
@@ -825,6 +968,12 @@ func _draw_map() -> void:
 
 ## A small picture of a place: crossed blades (a fight), a skull (an elite),
 ## a coin (a shop), a fire (a rest), a crowned head (the boss).
+	# who waits at the top
+	var boss_at := map_pos(game.places.size() - 1)
+	var boss_name: String = Data.ENEMIES[game.boss_group()[0][0]].name.to_upper()
+	_text(Vector2(boss_at.x + 15, boss_at.y - 2), boss_name, Pal.RED.darkened(0.2))
+
+
 func _place_icon(c: Vector2, kind: String, col: Color) -> void:
 	match kind:
 		"fight":
@@ -1130,10 +1279,9 @@ func _enemy_card(r: Rect2, e: Dictionary) -> void:
 	_portrait(Rect2(-34, -26, 68, 52), e.kind)
 	draw_set_transform(Vector2.ZERO)
 	if game.mode == "fight" and e.hp > 0:  # kept readable over whatever leans into the bar
-		var m: Array = game.intent(game.enemies.find(e))
-		var n: int = m[1] + (e.grow if m[0] == "attack" else 0)
-		var word: String = {"attack": "HITS %d", "block": "BLOCKS %d", "grow": "GROWS %d"}[m[0]] % n
-		var col: Color = {"attack": Pal.RED, "block": Color(0.3, 0.45, 0.65), "grow": Color(0.55, 0.35, 0.6)}[m[0]]
+		var mw := move_word(e, game.intent(game.enemies.find(e)))
+		var word: String = mw[0]
+		var col: Color = mw[1]
 		draw_rect(Rect2(bar.position + Vector2(u, u), Vector2(Pal.width(word, u) + 2 * u, 7 * u)), Pal.PAPER_DARK)
 		_text(bar.position + Vector2(2, 2) * u, word, col.darkened(0.2), u)
 	# the text box (covering what hangs off the picture's bottom): its name,
@@ -1170,25 +1318,121 @@ func stat_lines(e: Dictionary) -> Array:
 	var atk := []
 	var blk := []
 	var out := []
-	for m in e.def.moves:
+	var moves: Array = game.moves_of(e)
+	for m in moves:
 		match m[0]:
 			"attack":
-				if not m[1] in atk:
-					atk.append(m[1])
+				var t := str(m[1] + e.grow) + ("X%d" % m[2] if m.size() > 2 else "")
+				if not t in atk:
+					atk.append(t)
 			"block":
-				if not m[1] in blk:
-					blk.append(m[1])
+				if not str(m[1]) in blk:
+					blk.append(str(m[1]))
 	if not atk.is_empty():
-		out.append(["ATK " + " ".join(atk.map(func(v): return str(v + e.grow))), Pal.RED.darkened(0.2)])
+		out.append(["ATK " + " ".join(atk), Pal.RED.darkened(0.2)])
 	if not blk.is_empty():
-		out.append(["BLK " + " ".join(blk.map(func(v): return str(v))), Color(0.3, 0.45, 0.65).darkened(0.2)])
-	for m in e.def.moves:
-		if m[0] == "grow":
-			out.append(["GROWS +%d" % m[1], Color(0.55, 0.35, 0.6).darkened(0.2)])
-			break
+		out.append(["BLK " + " ".join(blk), BLUE.darkened(0.2)])
+	var seen := []
+	for m in moves:  # anything special, each once
+		if m[0] in ["attack", "block"] or m[0] in seen:
+			continue
+		seen.append(m[0])
+		var w := move_word(e, m)
+		out.append([("GROWS +%d" % m[1]) if m[0] == "grow" else w[0], w[1]])
+	if e.def.has("thorns"):
+		out.append(["THORNS %d" % e.def.thorns, Pal.RED.darkened(0.3)])
+	if e.def.has("rage") and not e.get("raged", false):
+		out.append(["RAGES AT 1/2", Pal.RED.darkened(0.3)])
 	if e.grow > 0:
-		out.append(["GROWN +%d" % e.grow, Color(0.55, 0.35, 0.6).darkened(0.2)])
+		out.append(["GROWN +%d" % e.grow, PURPLE.darkened(0.2)])
 	return out
+
+
+const BLUE := Color(0.3, 0.45, 0.65)
+const PURPLE := Color(0.55, 0.35, 0.6)
+const GREEN := Color(0.35, 0.6, 0.3)
+const VENOM := Color(0.45, 0.6, 0.15)
+const ICE := Color(0.35, 0.6, 0.8)
+const THIEF := Color(0.8, 0.5, 0.15)
+const SEAL := Color(0.6, 0.22, 0.15)
+const GREY := Color(0.42, 0.4, 0.38)
+
+
+## What a move says (on a card's top bar, the big card, its text box) and
+## its colour.
+func move_word(e: Dictionary, m: Array) -> Array:
+	match m[0]:
+		"attack":
+			return ["HITS %d" % (m[1] + e.get("grow", 0)) + (" X%d" % m[2] if m.size() > 2 else ""), Pal.RED.darkened(0.2)]
+		"block":
+			return ["BLOCKS %d" % m[1], BLUE.darkened(0.2)]
+		"grow":
+			return ["GROWS %d" % m[1], PURPLE.darkened(0.2)]
+		"heal":
+			return ["HEALS %d" % m[1], GREEN.darkened(0.2)]
+		"rally":
+			return ["RALLY +%d" % m[1], PURPLE.darkened(0.2)]
+		"shield":
+			return ["SHIELDS %d" % m[1], BLUE.darkened(0.2)]
+		"summon":
+			return ["SUMMONS", GREY.darkened(0.2)]
+		"poison":
+			return ["POISON %d" % m[1], VENOM.darkened(0.2)]
+		"freeze":
+			return ["FREEZE %d" % m[1], ICE.darkened(0.2)]
+		"steal":
+			return ["STEAL ROLL", THIEF.darkened(0.2)]
+		"seal":
+			return ["SEALS %d" % m[1], SEAL]
+		"flee":
+			return ["FLEES", Pal.GOLD.darkened(0.3)]
+	return [str(m[0]).to_upper(), Pal.INK]
+
+
+## The number on a plate for a move ("" for none).
+func _move_number(e: Dictionary, m: Array) -> String:
+	match m[0]:
+		"attack":
+			return str(m[1] + e.grow) + ("X%d" % m[2] if m.size() > 2 else "")
+		"rally", "grow":
+			return "+%d" % m[1]
+		"steal":
+			return "-%d" % m[1]
+		"summon", "flee":
+			return ""
+	return str(m[1])
+
+
+## A tiny sign of what a move does, for the plates.
+func _move_icon(ic: Vector2, kind: String, col: Color) -> void:
+	match kind:
+		"attack":
+			for k in 4:
+				draw_rect(Rect2(ic + Vector2(-1 + k, 1 - k), Vector2(1, 1)), col)
+		"block", "shield":
+			draw_rect(Rect2(ic + Vector2(-1, -2), Vector2(4, 3)), col)
+			draw_rect(Rect2(ic + Vector2(0, 1), Vector2(2, 1)), col)
+		"grow", "rally":
+			draw_rect(Rect2(ic + Vector2(1, -3), Vector2(1, 5)), col)
+			draw_rect(Rect2(ic + Vector2(0, -2), Vector2(3, 1)), col)
+		"heal", "summon":
+			draw_rect(Rect2(ic + Vector2(1, -2), Vector2(1, 5)), col)
+			draw_rect(Rect2(ic + Vector2(-1, 0), Vector2(5, 1)), col)
+		"poison":
+			draw_rect(Rect2(ic + Vector2(1, -3), Vector2(1, 1)), col)
+			draw_rect(Rect2(ic + Vector2(0, -2), Vector2(3, 2)), col)
+			draw_rect(Rect2(ic + Vector2(-1, 0), Vector2(5, 2)), col)
+		"freeze":
+			draw_rect(Rect2(ic + Vector2(1, -3), Vector2(1, 5)), col)
+			draw_rect(Rect2(ic + Vector2(-1, -1), Vector2(5, 1)), col)
+			draw_rect(Rect2(ic + Vector2(0, -2), Vector2(1, 1)), col)
+			draw_rect(Rect2(ic + Vector2(2, 0), Vector2(1, 1)), col)
+		"seal":
+			for k in 4:
+				draw_rect(Rect2(ic + Vector2(-1 + k, -2 + k), Vector2(1, 1)), col)
+				draw_rect(Rect2(ic + Vector2(2 - k, -2 + k), Vector2(1, 1)), col)
+		"steal", "flee":
+			draw_circle(ic + Vector2(1, -1), 2.0, Pal.GOLD)
 
 
 ## A name cut down to fit a width: vowels dropped (after the first letter),
@@ -1224,20 +1468,9 @@ func _draw_plate(i: int) -> void:
 		draw_rect(r.grow(2), Color(Pal.RED, a), false, 1.0)
 	if game.mode == "fight":
 		var m: Array = game.intent(i)
-		var n: int = m[1] + (e.grow if m[0] == "attack" else 0)
-		var col: Color = {"attack": Pal.RED, "block": Color(0.3, 0.45, 0.65), "grow": Color(0.55, 0.35, 0.6)}[m[0]]
-		var ic := r.position + Vector2(4, 6)
-		match m[0]:
-			"attack":
-				for k in 4:
-					draw_rect(Rect2(ic + Vector2(-1 + k, 1 - k), Vector2(1, 1)), col)
-			"block":
-				draw_rect(Rect2(ic + Vector2(-1, -2), Vector2(4, 3)), col)
-				draw_rect(Rect2(ic + Vector2(0, 1), Vector2(2, 1)), col)
-			"grow":
-				draw_rect(Rect2(ic + Vector2(1, -3), Vector2(1, 5)), col)
-				draw_rect(Rect2(ic + Vector2(0, -2), Vector2(3, 1)), col)
-		_text(r.position + Vector2(9, 4), str(n), col.darkened(0.2))
+		var col: Color = move_word(e, m)[1]
+		_move_icon(r.position + Vector2(4, 6), m[0], col)
+		_text(r.position + Vector2(9, 4), _move_number(e, m), col)
 	var frac: float = clampf(float(e.hp) / float(e.def.hp), 0.0, 1.0)
 	_text_right(Vector2(r.end.x - 2, r.position.y + 3), str(maxi(0, e.hp)), Pal.RED.darkened(0.1))  # its health, as a number
 	draw_rect(Rect2(r.position.x + 20, r.end.y - 3, 22, 1), Pal.PAPER_DARK.darkened(0.15))
@@ -1382,18 +1615,22 @@ func _draw_expanded(i: int) -> void:
 	y += 10
 	_text(Vector2(x, y), "IN TURN:", Pal.PENCIL)
 	y += 8
-	var moves: Array = e.def.moves
+	var moves: Array = game.moves_of(e)
 	var next: int = e.move % moves.size()
 	for j in moves.size():
-		var m: Array = moves[j]
-		var n: int = m[1] + (e.grow if m[0] == "attack" else 0)
-		var word: String = {"attack": "HITS %d", "block": "BLOCKS %d", "grow": "GROWS STRONGER +%d"}[m[0]] % n
-		var col: Color = {"attack": Pal.RED, "block": Color(0.3, 0.45, 0.65), "grow": Color(0.55, 0.35, 0.6)}[m[0]]
+		var mw := move_word(e, moves[j])
 		if j == next:
 			_pick_mark(Vector2(x + 2, y + 2))
-		_text(Vector2(x + 6, y), word, col.darkened(0.2))
+		_text(Vector2(x + 6, y), mw[0], mw[1])
+		y += 8
+	y += 2
+	if e.def.has("thorns"):
+		_text(Vector2(x, y), "THORNS %d" % e.def.thorns, Pal.RED.darkened(0.3))
+		y += 8
+	if e.def.has("rage") and not e.raged:
+		_text(Vector2(x, y), "AT HALF HEALTH IT RAGES", Pal.RED.darkened(0.3))
 		y += 8
 	if e.grow > 0:
-		_text(Vector2(x, y + 2), "GROWN +%d" % e.grow, Color(0.55, 0.35, 0.6).darkened(0.2))
-		y += 10
+		_text(Vector2(x, y), "GROWN +%d" % e.grow, PURPLE.darkened(0.2))
+		y += 8
 	_text(Vector2(x, inner.end.y - 9), "BACK ROW" if i >= 3 else "FRONT ROW", Pal.PENCIL)
