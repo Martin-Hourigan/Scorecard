@@ -21,7 +21,7 @@ extends RefCounted
 ## the one behind it). Default one.
 ## also: a second thing the box does as well - {"block": n} / {"heal": n} /
 ## {"damage": n} (to the one you pick).
-const LEFT := ["pair", "two_pair", "three", "four", "five", "any"]
+const LEFT := ["pair", "three", "four", "five", "two_pair", "any"]
 const RIGHT := ["run2", "run3", "small", "large", "full"]
 const ROWS := LEFT + RIGHT
 const STANDARD := {

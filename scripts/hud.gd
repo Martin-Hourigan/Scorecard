@@ -385,22 +385,16 @@ func _draw_card() -> void:
 	_text_mid(card.get_center().x, card.position.y + 5, "SCORECARD", Pal.INK)
 	draw_rect(Rect2(card.position.x + 3, card.position.y + 13, card.size.x - 6, 1), Pal.INK)
 	var rolled: bool = game.rolled and game.table.state == "idle"
+	_draw_laid_cards()
 	for r in rows():
 		var e: Dictionary = game._entry(r[0])
 		var rc: Rect2 = r[1]
 		var y := rc.position.y
-		if e.get("overlay", "") != "":  # an overlay card laid on it: a tinted sticker, a folded corner
-			var oc: Color = Data.OVERLAYS[e.overlay].color
-			draw_rect(Rect2(rc.position + Vector2(0, 1), rc.size - Vector2(0, 2)), oc.lerp(Pal.PAPER, 0.78))
-			draw_rect(Rect2(rc.position + Vector2(0, 1), rc.size - Vector2(0, 2)), oc.darkened(0.1), false, 1.0)
-			for k in 4:
-				draw_rect(Rect2(rc.end.x - 4 + k, rc.position.y + 1, 4 - k, 1), oc.darkened(0.3))
 		if e.used:  # crossed out: greyed over, out of play until the card is fresh
 			draw_rect(rc.grow(-1), Color(Pal.PAPER_DARK, 0.75))
 		var name_col := Pal.INK if not e.used else Pal.PENCIL
 		if e.item != "" and not e.used:  # changed by something you hold: its colour
 			name_col = _ink_of(e.item)
-			draw_rect(Rect2(rc.position.x - 2, y + 1, 2, rc.size.y - 3), Data.GEAR[e.item].color)
 		_text(Vector2(rc.position.x + 2, y + 2), e.def.name, name_col)
 		var use: Array = game.box_dice(e) if rolled else []
 		if use.is_empty():
@@ -416,7 +410,11 @@ func _draw_card() -> void:
 					_text(Vector2(x, y + 8), "+%d" % (use.size() - k), Pal.PENCIL)
 					break
 				x += _mini_die(Vector2(x, y + 8), game.table.dice[i], game._value(i)) + 1
-		draw_rect(Rect2(rc.position.x, rc.end.y - 1, rc.size.x, 1), Pal.RULE)
+		if e.item == "" and e.get("overlay", "") == "":  # the page's own rule (a card laid on it hides it)
+			draw_rect(Rect2(rc.position.x, rc.end.y - 1, rc.size.x, 1), Pal.RULE)
+		elif e.item != "" and e.get("overlay", "") == "":  # one row to the next on an item's card: a faint fold
+			for x in range(int(rc.position.x) + 3, int(rc.end.x) - 3, 2):
+				draw_rect(Rect2(x, rc.end.y - 1, 1, 1), Data.GEAR[e.item].color.lerp(Pal.PAPER, 0.4))
 		if e.def.get("always", false):  # a ring by the name: always there
 			draw_arc(Vector2(rc.position.x + Pal.width(e.def.name) + 5, y + 4), 2.0, 0.0, TAU, 8, Pal.PENCIL, 1.0)
 		var right := Vector2(rc.end.x - 3, y + 2)
@@ -453,6 +451,61 @@ func _draw_card() -> void:
 
 
 const HUD_SEAL := Color(0.6, 0.22, 0.15)
+
+
+## The cards laid on the scorecard, like real cards on the page: one for
+## each thing you hold, over the rows it changes (rows side by side: one
+## card), and each overlay card over its own row, on top. Each a little
+## bigger than what it covers, with a shadow.
+func _draw_laid_cards() -> void:
+	var by_item := {}
+	for r in rows():
+		var e: Dictionary = game._entry(r[0])
+		if e.item != "":
+			if not by_item.has(e.item):
+				by_item[e.item] = []
+			by_item[e.item].append(r[1])
+	for item in by_item:
+		for rc in _merge_touching(by_item[item]):
+			_laid_card(rc, Data.GEAR[item].color, false)
+	for r in rows():
+		var e: Dictionary = game._entry(r[0])
+		if e.get("overlay", "") != "":
+			_laid_card(r[1].grow(-1), Data.OVERLAYS[e.overlay].color, true)
+
+
+## Rects that touch, merged into one.
+func _merge_touching(list: Array) -> Array:
+	var out: Array = list.duplicate()
+	var merged := true
+	while merged:
+		merged = false
+		for a in out.size():
+			for b in range(a + 1, out.size()):
+				if out[a].grow(3).intersects(out[b]):
+					out[a] = out[a].merge(out[b])
+					out.remove_at(b)
+					merged = true
+					break
+			if merged:
+				break
+	return out
+
+
+## One card on the page: a shadow, a dark edge, a tinted face, a lit top
+## edge; an overlay card also has a folded corner.
+func _laid_card(rc: Rect2, col: Color, overlay: bool) -> void:
+	var c := Rect2(rc.position + Vector2(-1, -1), rc.size + Vector2(2, 1))
+	draw_rect(Rect2(c.position + Vector2(2, 2), c.size), Color(Pal.SHADOW, 0.6))
+	draw_rect(c, col.darkened(0.45))
+	draw_rect(c.grow(-1), col.lerp(Pal.PAPER, 0.8 if not overlay else 0.7))
+	draw_rect(Rect2(c.position + Vector2(1, 1), Vector2(c.size.x - 2, 1)), col.lerp(Pal.PAPER, 0.92))
+	for corner in [c.position, Vector2(c.end.x - 1, c.position.y), Vector2(c.position.x, c.end.y - 1), c.end - Vector2.ONE]:
+		draw_rect(Rect2(corner, Vector2.ONE), Pal.PAPER)  # its corners rounded off
+	if overlay:  # the top-right corner folded down
+		for k in 4:
+			draw_rect(Rect2(c.end.x - 5 + k, c.position.y + 1, 4 - k, 1), col.darkened(0.25))
+			draw_rect(Rect2(c.end.x - 1, c.position.y + k, 1, 1), col.lerp(Pal.PAPER, 0.8))
 
 
 ## A die drawn small on the card: its colour, its number. Returns its width.
