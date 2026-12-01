@@ -187,6 +187,9 @@ func _dev_args() -> void:
 				selected = v
 			"--expand":
 				expanded = int(v)
+			"--sheet":  # upright: the scorecard drawn up
+				sheet = 1.0
+				sheet_to = 1.0
 			"--all-in-view":  # the VIEW setting's other way (for this run only)
 				all_in_view = true
 				set_layout(L.upright)

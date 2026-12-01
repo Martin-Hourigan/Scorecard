@@ -304,6 +304,12 @@ heavy dice on velvet")
 - ALL IN VIEW: tray shorter (landscape 60 px, upright 122), stage taller, the
   back row's name, picture and tag all above the front row's tags.
 
+- ALL IN VIEW upright: the dice line up along the TRAY'S TOP (layout
+  dice_top), rows packed close, so with the scorecard drawn up the first row
+  still shows above it - the enemies, the dice and the card at once (Martin:
+  "line up the dice ... in the upper part of the tray"). More rows: tuck the
+  card to see them. Dev --sheet (the card drawn up).
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

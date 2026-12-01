@@ -20,7 +20,9 @@ extends RefCounted
 
 ## ALL IN VIEW (the VIEW setting): no looking up - the enemies stand along
 ## the top of the screen (stage_h px tall, across stage_x), the tray shorter
-## below them.
+## below them. Upright, the dice line up along the tray's top (dice_top), so
+## with the scorecard drawn up the first row still shows: the enemies, your
+## dice and the card all at once.
 static func get_layout(upright: bool, all_in_view := false) -> Dictionary:
 	if all_in_view and upright:
 		return {
@@ -29,7 +31,7 @@ static func get_layout(upright: bool, all_in_view := false) -> Dictionary:
 			"you": Rect2(6, 143, 110, 20), "cup": Rect2(166, 142, 42, 38),
 			"charms": Vector2(10, 172), "charms_step": Vector2(10, 0), "charms_wrap": 14,
 			"tray": Rect2(6, 184, 204, 122), "shelf": Rect2(6, 310, 204, 28), "stage_x": Vector2(0, 216), "swap": Rect2(),
-			"end": Rect2(120, 143, 44, 20), "stage_base": 0,
+			"end": Rect2(120, 143, 44, 20), "stage_base": 0, "dice_top": true,
 		}
 	if all_in_view:
 		return {

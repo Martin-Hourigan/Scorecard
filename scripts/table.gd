@@ -35,6 +35,7 @@ var order: Array = []  # die indices, in the order they sit along the row
 var _line_tw: Tween
 var TRAY := Rect2()  # where the dice roll (screen px), from the layout
 var SHELF := Rect2()  # where kept dice wait
+var dice_top := false  # line the dice up along the tray's top (else its middle)
 var _layout_tray := Rect2()  # ...as the layout has them, before the shelf grows
 var _layout_shelf := Rect2()
 var _half := Vector2(192, 108)  # the middle of the screen
@@ -98,6 +99,7 @@ func set_layout(layout: Dictionary) -> void:
 	_half = Vector2(layout.size) * 0.5
 	camera.size = layout.size.y / PPU
 	_layout_tray = layout.tray
+	dice_top = layout.get("dice_top", false)
 	_layout_shelf = layout.shelf
 	TRAY = Rect2()  # rebuilt below, at the size the shelf needs
 	_fit_areas()
@@ -262,6 +264,8 @@ func _slot(i: int, on_shelf: bool) -> Vector3:
 		# when the view tilts up along the table
 		var step := clampf((TRAY.size.y - 40.0) / rows.size(), ROW_STEP, 40.0)
 		y = TRAY.get_center().y + 10.0 + (r - (rows.size() - 1) * 0.5) * step
+		if dice_top:  # from the top down, packed close: the first row shows above the scorecard drawn up
+			y = TRAY.position.y + 16.0 + r * ROW_STEP
 	var w := world(Vector2(x, y))
 	w.y = dice[i].rest_height() if i < dice.size() else 1.0
 	if i < dice.size() and lifted.has(dice[i]) and not on_shelf:

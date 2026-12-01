@@ -817,6 +817,23 @@ func _all_in_view() -> void:
 	g.hud._input(_touch(Vector2(g.L.size.x - 4, 40), false))
 	await frames(10)
 	check(g.look == 0.0, "  a tap on bare wall doesn't look up")
+	var followed: bool = g.follow_screen
+	g.follow_screen = false
+	g.set_layout(true)  # upright: the dice along the tray's top, the first row above the card drawn up
+	g.fixed_d6 = [1, 2, 3, 4, 5]
+	g.fixed_d20 = 7
+	g.roll()
+	g.sheet = 1.0
+	g.sheet_to = 1.0
+	await frames(2)
+	var top_row: float = INF
+	for d in g.table.dice:
+		top_row = minf(top_row, g.table.screen(d.global_position).y)
+	check(top_row + 8.0 < g.hud.card_rect().position.y, "  upright, the scorecard drawn up: the first row of dice still shows above it", "%d %d" % [top_row, g.hud.card_rect().position.y])
+	g.sheet = 0.0
+	g.sheet_to = 0.0
+	g.set_layout(false)
+	g.follow_screen = followed
 	g.toggle_view()
 	await frames(2)
 	check(not g.all_in_view and not g.L.get("flat", false), "  back to LOOK UP")
