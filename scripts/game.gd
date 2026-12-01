@@ -38,6 +38,7 @@ var hud_vp: SubViewport
 var stage  # the enemies' end of the table (3D)
 var L := {}  # the layout in use
 var rotation := "auto"  # the ROTATION setting
+var auto_card := true  # the AUTO CARD setting: upright, the scorecard tucks away for a throw, up again once the dice line up
 var all_in_view := false  # the VIEW setting: the enemies along the top, no looking up (else LOOK UP)
 var follow_screen := true  # lay out to the screen's shape (tests turn it off)
 var mode := "menu"  # menu, map, fight, reward, equip, shop, over
@@ -585,6 +586,8 @@ func roll() -> void:
 	selected = ""
 	table.highlight([])
 	look_to = 0.0  # watch the throw
+	if auto_card:
+		sheet_to = 0.0  # the scorecard out of the way
 	if not fixed_d6.is_empty():  # tests: no physics
 		_set_fixed()
 		_on_settled()
@@ -606,6 +609,8 @@ func _set_fixed() -> void:
 
 func _on_settled() -> void:
 	rolled = true
+	if auto_card and mode == "fight":
+		sheet_to = 1.0  # the dice lined up: the scorecard up to use them
 	# the gambler's token: a 6 on the turn's first throw, a roll back
 	if charms.has("gambler") and not _gamble_done and rolls_left == Data.PLAYER.rolls + count_of("rolls") - 1:
 		_gamble_done = true
@@ -1261,6 +1266,12 @@ func next_rotation() -> void:
 	_save_settings()
 
 
+## The AUTO CARD button: on or off.
+func toggle_auto_card() -> void:
+	auto_card = not auto_card
+	_save_settings()
+
+
 ## The VIEW button: LOOK UP (tilt up to the enemies) or ALL IN VIEW.
 func toggle_view() -> void:
 	all_in_view = not all_in_view
@@ -1275,6 +1286,7 @@ func _save_settings() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("screen", "rotation", rotation)
 	cf.set_value("screen", "all_in_view", all_in_view)
+	cf.set_value("screen", "auto_card", auto_card)
 	cf.save(SETTINGS)
 
 
@@ -1283,6 +1295,7 @@ func _load_settings() -> void:
 	if cf.load(SETTINGS) == OK:
 		rotation = str(cf.get_value("screen", "rotation", "auto"))
 		all_in_view = bool(cf.get_value("screen", "all_in_view", false))
+		auto_card = bool(cf.get_value("screen", "auto_card", true))
 	if not rotation in ROTATIONS:
 		rotation = "auto"
 	_apply_rotation()

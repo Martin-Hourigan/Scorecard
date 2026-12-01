@@ -359,6 +359,9 @@ heavy dice on velvet")
   laid on the card, the rows it would change pulsing red. LEAVE / DONE in
   the sheet's heading.
 
+- AUTO CARD setting (menu, saved, on by default): upright, rolling tucks the
+  scorecard away; once the dice line up it slides back up.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

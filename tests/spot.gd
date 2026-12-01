@@ -844,6 +844,15 @@ func _all_in_view() -> void:
 	for d in g.table.dice:
 		top_row = minf(top_row, g.table.screen(d.global_position).y)
 	check(top_row + 8.0 < g.hud.card_rect().position.y, "  upright, the scorecard drawn up: the first row of dice still shows above it", "%d %d" % [top_row, g.hud.card_rect().position.y])
+	g.auto_card = true
+	g.sheet_to = 1.0
+	g.roll()
+	check(g.sheet_to == 1.0, "  AUTO CARD: the dice read (scripted, at once), the scorecard back up")
+	g.auto_card = false
+	g.sheet_to = 0.5
+	g.roll()
+	check(g.sheet_to == 0.5, "  AUTO CARD off: the scorecard stays where it is")
+	g.auto_card = true
 	g.sheet = 0.0
 	g.sheet_to = 0.0
 	g.set_layout(false)

@@ -324,7 +324,8 @@ func menu_buttons() -> Dictionary:
 		"start": Rect2(m.x - 40, m.y + 4, 80, 18),
 		"rotation": Rect2(m.x - 46, m.y + 28, 92, 14),
 		"view": Rect2(m.x - 56, m.y + 46, 112, 14),
-		"update": Rect2(m.x - 50, m.y + 66, 100, 14),
+		"auto": Rect2(m.x - 56, m.y + 64, 112, 14),
+		"update": Rect2(m.x - 50, m.y + 84, 100, 14),
 	}
 
 
@@ -338,6 +339,8 @@ func tap(p: Vector2) -> void:
 				game.next_rotation()
 			elif mb.view.has_point(p):
 				game.toggle_view()
+			elif mb.auto.has_point(p):
+				game.toggle_auto_card()
 			elif mb.update.has_point(p):
 				game.update_tap()
 		"over":
@@ -1149,7 +1152,7 @@ func _draw_equip() -> void:
 
 func _draw_menu() -> void:
 	var m := _mid()
-	var r := Rect2(m.x - 74, m.y - 72, 148, 168)
+	var r := Rect2(m.x - 74, m.y - 72, 148, 184)
 	_paper(r)
 	_text_mid(m.x, m.y - 56, "SCORECARD", Pal.INK, 2)
 	draw_rect(Rect2(m.x - 62, m.y - 42, 124, 1), Pal.INK)
@@ -1161,6 +1164,8 @@ func _draw_menu() -> void:
 	_text_mid(mb.start.get_center().x, mb.start.position.y + 6, "NEW RUN", Pal.INK)
 	draw_rect(mb.rotation, Pal.INK, false, 1.0)
 	_text_mid(mb.rotation.get_center().x, mb.rotation.position.y + 4, "ROTATION: " + game.rotation.to_upper(), Pal.INK)
+	draw_rect(mb.auto, Pal.INK, false, 1.0)
+	_text_mid(mb.auto.get_center().x, mb.auto.position.y + 4, "AUTO CARD: " + ("ON" if game.auto_card else "OFF"), Pal.INK)
 	draw_rect(mb.view, Pal.INK, false, 1.0)
 	_text_mid(mb.view.get_center().x, mb.view.position.y + 4, "VIEW: " + ("ALL IN VIEW" if game.all_in_view else "LOOK UP"), Pal.INK)
 	_text_mid(mb.update.get_center().x, mb.update.position.y + 4, game.update_label(), Pal.PENCIL)
