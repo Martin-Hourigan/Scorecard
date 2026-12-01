@@ -395,8 +395,9 @@ heavy dice on velvet")
   6s"): on, a pattern's dice each count as an average roll (3.5) whatever
   they show - Strike 7, two blows 10 + 10, Slash 16, Hew 35 - so each row's
   average stays what it was (the balance kept). Chance, the d20's rows and
-  the number rows (1s..6s, low, high) still count the numbers. Off by
-  default; in OPTIONS. Dev --fixed.
+  the number rows (1s..6s, low, high) still count the numbers. ON by
+  default (Martin, for now); in OPTIONS. Dev --fixed. Two blows written on
+  the card as each blow X2 (10X2).
 
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing

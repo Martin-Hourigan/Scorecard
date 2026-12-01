@@ -27,6 +27,8 @@ func frames(n: int) -> void:
 
 func _run() -> void:
 	await frames(3)
+	Rules.fixed = false  # the tests count the numbers (fixed amounts tested on their own)
+	g.fixed_amounts = false
 	if g.all_in_view:  # the tests start in the LOOK UP view, whatever was saved
 		g.all_in_view = false
 		g.set_layout(g.L.upright)
@@ -88,6 +90,7 @@ func _rules() -> void:
 	check(Rules.blows(Data.STANDARD.two_pair, [1, 1, 2, 2, 5], 0) == [10, 10] and Rules.amount(Data.STANDARD.four, [1, 1, 1, 1, 5], 0) == 28, "  two blows 10 and 10, Hammer 28, whatever the numbers")
 	check(Rules.amount(Data.STANDARD.any, [6, 6, 6, 6, 6], 0) == 15 and Rules.amount(Data.EXTRA.prayer, [1, 1, 1, 1, 1], 17) == 8, "  Chance and the d20's rows still count the numbers")
 	check(Rules.amount(Data.STANDARD.pair, [4, 4, 1, 2, 3], 0) == 7, "  (a pair of 4s: 7, not 8)")
+	check(g.hud._amount_text(Data.STANDARD.two_pair, 20) == "10X2", "  two blows written as each blow X2")
 	Rules.fixed = false
 	check(Rules.blows(Data.STANDARD.two_pair, [6, 6, 1, 1, 3], 0) == [10, 10] and Rules.amount(Data.STANDARD.two_pair, [6, 6, 1, 1, 3], 0) == 20, "two blows: 6 6 1 1 added, halved, +3 each: 10 and 10")
 	check(laid.any(func(e): return e.id == "odd_strike" and e.side == "bottom"), "  a special one: a new row along the bottom")

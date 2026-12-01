@@ -534,10 +534,10 @@ func _draw_card() -> void:
 		var right := Vector2(rc.end.x - 3, y + 2)
 		if e.used:  # crossed out, what it did written in
 			draw_rect(Rect2(rc.position.x + 1, y + 4, Pal.width(e.def.name) + 2, 1), Pal.INK)
-			_text_right(right, str(e.wrote) if e.wrote > 0 else "X", Pal.PENCIL)
+			_text_right(right, _amount_text(e.def, e.wrote) if e.wrote > 0 else "X", Pal.PENCIL)
 		elif rolled:
 			var n: int = game.preview(e)
-			_text_right(right, str(n) if n >= 0 else "-", Pal.RED if n >= 0 else Pal.PENCIL)
+			_text_right(right, _amount_text(e.def, n) if n >= 0 else "-", Pal.RED if n >= 0 else Pal.PENCIL)
 		_effect_icon(Vector2(rc.end.x - 10, y + 8), e.def.effect, Pal.PENCIL)
 		var also_x := rc.end.x - 17 - (7 if e.def.get("target", "one") != "one" else 0)
 		for k in e.def.get("also", {}):  # and what else it does, smaller sign beside
@@ -568,6 +568,13 @@ func _draw_card() -> void:
 
 
 const HUD_SEAL := Color(0.6, 0.22, 0.15)
+
+
+## A row's number as written on the card: two blows as each blow X2 (10X2).
+func _amount_text(d: Dictionary, n: int) -> String:
+	if d.get("split", false):
+		return "%dX2" % (n / 2)
+	return str(n)
 
 
 ## The cards laid on the scorecard, like real cards on the page: one for

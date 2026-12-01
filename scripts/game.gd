@@ -38,7 +38,7 @@ var hud_vp: SubViewport
 var stage  # the enemies' end of the table (3D)
 var L := {}  # the layout in use
 var rotation := "auto"  # the ROTATION setting
-var fixed_amounts := false  # the FIXED AMOUNTS setting (Rules.fixed): a pattern does the same whatever numbers make it
+var fixed_amounts := true  # the FIXED AMOUNTS setting (Rules.fixed): a pattern does the same whatever numbers make it
 var auto_card := true  # the AUTO CARD setting: upright, the scorecard tucks away for a throw, up again once the dice line up
 var all_in_view := true  # the enemies along the top, no looking up (the only view now; LOOK UP kept for later)
 var options_open := false  # the options sheet open (from the menu, or the cog in a run): the enemies along the top, no looking up (else LOOK UP)
@@ -1360,7 +1360,7 @@ func _save_settings() -> void:
 	cf.set_value("screen", "rotation", rotation)
 	cf.set_value("screen", "all_in_view", all_in_view)
 	cf.set_value("screen", "auto_card", auto_card)
-	cf.set_value("play", "fixed_amounts", fixed_amounts)
+	cf.set_value("play", "fixed", fixed_amounts)
 	cf.save(SETTINGS)
 
 
@@ -1369,7 +1369,7 @@ func _load_settings() -> void:
 	if cf.load(SETTINGS) == OK:
 		rotation = str(cf.get_value("screen", "rotation", "auto"))
 		auto_card = bool(cf.get_value("screen", "auto_card", true))
-		fixed_amounts = bool(cf.get_value("play", "fixed_amounts", false))
+		fixed_amounts = bool(cf.get_value("play", "fixed", true))  # (a new key: on for everyone to start)
 	Rules.fixed = fixed_amounts
 	if not rotation in ROTATIONS:
 		rotation = "auto"
