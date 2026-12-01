@@ -368,7 +368,7 @@ heavy dice on velvet")
   shop, rest, event and equip sheets. One view now: ALL IN VIEW (LOOK UP's
   code kept, not offered).
 - Dice of every kind as finds (a boss's, the shop's): "die:N" from DIE_KINDS
-  2 (a COIN: a thin copper eight-sided disc, 1 / 2), 4, 6, 8, 10; found dice
+  2 (a COIN: a thin copper six-sided disc, 1 / 2), 4, 6, 8, 10; found dice
   join the d6s (game.extra_dice). Dev --extra 2,8.
 - Altering dice (Martin's idea, to brainstorm before building): faces
   swapped, +1 on a face, wild faces, weighted (physically loaded) dice, ...

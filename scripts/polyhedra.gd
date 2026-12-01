@@ -5,7 +5,7 @@ class_name Polyhedra
 ##   normals  Array[Vector3], outward face normals
 ##   values   PackedInt32Array, the number on each face (opposites sum to sides+1)
 ##   read_down  true for the d4, whose result is the face it lands on
-## A d2 is a coin: a thin eight-sided disc, 1 on one face, 2 on the other
+## A d2 is a coin: a thin six-sided disc, 1 on one face, 2 on the other
 ## (its rim faces count for nothing: value 0).
 
 const PHI := 1.6180339887
@@ -39,9 +39,9 @@ static func build(sides: int) -> Dictionary:
 static func _vertices(sides: int) -> PackedVector3Array:
 	var v := PackedVector3Array()
 	match sides:
-		2:  # a coin: an eight-sided disc
-			for k in 8:
-				var t := (k + 0.5) * TAU / 8.0
+		2:  # a coin: a six-sided disc
+			for k in 6:
+				var t := (k + 0.5) * TAU / 6.0
 				v.append(Vector3(cos(t), 0.22, sin(t)))
 				v.append(Vector3(cos(t), -0.22, sin(t)))
 		4:
