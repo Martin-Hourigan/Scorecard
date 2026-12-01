@@ -5,6 +5,7 @@ extends RigidBody3D
 ## read_value() reports the face that ended up on top.
 
 const BODY_COLORS := {
+	2: Color(0.85, 0.62, 0.32),  # copper (the coin)
 	4: Color(0.86, 0.42, 0.37),  # coral
 	6: Color(0.95, 0.91, 0.82),  # ivory
 	8: Color(0.4, 0.52, 0.78),  # periwinkle
@@ -34,7 +35,7 @@ const WEAR_SEG := 0.03  # mesh resolution of the worn band
 const CUT_DEPTH := 0.07
 const V_STEPS := 12  # terraces approximating the V; each is ~0.006 deep
 const V_HALF_WIDTH := 0.075  # how far a stroke's walls slope in, x number height
-const NUMBER_SCALE := {6: 1.15, 8: 1.35, 10: 1.15, 12: 0.95, 20: 1.4}
+const NUMBER_SCALE := {2: 1.2, 6: 1.15, 8: 1.35, 10: 1.15, 12: 0.95, 20: 1.4}
 
 ## How the face texture is sampled: texel by texel (the 3D is drawn at the
 ## screen's full resolution, so a texel shows as a crisp square).
@@ -142,7 +143,7 @@ func setup(p_sides: int, p_body := Color(0, 0, 0, 0)) -> void:
 			_add_cut(label, c, Basis(x, y, n), inr3 * NUMBER_SCALE[sides])
 		elif sides == 6:
 			_paint_pips(img, origin + mid, face_values[fi], face_r / FACE_R)
-		else:
+		elif face_values[fi] > 0:  # (a coin's rim: nothing)
 			var text := str(face_values[fi])
 			var underline := sides >= 8 and (text == "6" or text == "9")
 			var w := text.length() * 4 - 1
@@ -619,6 +620,8 @@ func _best_face(dir := Vector3.UP, use_read_down := true) -> Vector2:
 	var best := 0
 	var best_dot := -2.0
 	for i in face_normals.size():
+		if face_values[i] == 0:  # a coin's rim: never the result
+			continue
 		var d := (global_basis * face_normals[i]).dot(dir)
 		if read_down and use_read_down:
 			d = -d
@@ -706,7 +709,10 @@ func flat_transform() -> Transform3D:
 
 ## How high its middle sits when it lies on a face.
 func rest_height() -> float:
-	return verts[faces[0][0]].dot(face_normals[0])
+	var h := INF  # the nearest face (a coin lies on its flat)
+	for fi in faces.size():
+		h = minf(h, verts[faces[fi][0]].dot(face_normals[fi]))
+	return h
 
 
 func is_still() -> bool:

@@ -248,10 +248,13 @@ static func overlaid(def: Dictionary, ov: Dictionary) -> Dictionary:
 
 ## The dice for what you carry: [[sides, colour or null], ...]. d6s, changed
 ## by items that change a die, then the dice items add.
-static func dice_for(gear: Dictionary, extra_d6: int, up: Array = []) -> Array:
+static func dice_for(gear: Dictionary, extra = 0, up: Array = []) -> Array:
 	var out := []
-	for i in Data.PLAYER.d6 + extra_d6:
+	var more: Array = extra if extra is Array else []
+	for i in Data.PLAYER.d6 + (int(extra) if not extra is Array else 0):
 		out.append([6, null])
+	for sides in more:  # dice found on the way: a d4, a d8, a coin...
+		out.append([int(sides), null])
 	for slot in ["left", "right", "accessory"]:
 		var g: String = gear.get(slot, "")
 		if g == "":

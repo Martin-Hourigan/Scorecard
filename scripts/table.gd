@@ -208,7 +208,7 @@ func set_dice(spec: Array) -> void:
 
 ## How wide a die looks from above, lined up (screen px).
 func _width(d) -> float:
-	return {4: 27.0, 6: 24.0, 8: 27.0}.get(d.sides, 2.0 * Polyhedra.RADIUS[d.sides] * 0.86 * PPU) * Polyhedra.SIZE
+	return {2: 30.0, 4: 27.0, 6: 24.0, 8: 27.0}.get(d.sides, 2.0 * Polyhedra.RADIUS[d.sides] * 0.86 * PPU) * Polyhedra.SIZE
 
 
 const GAP := 3.0  # screen px between dice in a row

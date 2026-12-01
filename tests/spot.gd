@@ -40,6 +40,7 @@ func _run() -> void:
 	await _enemies()
 	await _moves()
 	await _acts()
+	await _options()
 	await _events_and_map()
 	await _all_in_view()
 	await _upright()
@@ -581,7 +582,9 @@ func _charms() -> void:
 	_use("pair", [6, 6, 1, 2, 3])
 	check(g.mode == "reward" and g.finds.filter(func(f): return Data.CHARMS.has(f)).size() == 2, "an elite: mostly charms (two of three)", "%s" % [g.finds])
 	var boss_finds: Array = g.rewards("boss")
-	check(boss_finds.has("die") and boss_finds.any(func(f): return Data.GEAR.has(f)), "  a boss: the rare things - equipment, a die", str(boss_finds))
+	check(boss_finds.any(func(f): return f.begins_with("die:")) and boss_finds.any(func(f): return Data.GEAR.has(f)), "  a boss: the rare things - equipment, a die", str(boss_finds))
+	var kinds := Rules.dice_for(g.gear, [2, 8], g.upgraded).map(func(d): return d[0])
+	check(kinds.has(2) and kinds.has(8) and kinds.count(6) == Data.PLAYER.d6, "  found dice of any kind join the d6s (a coin, a d8)", str(kinds))
 	check(g.class_gear().all(func(x): return Data.GEAR[x].slot in ["weapon", "shield", "accessory"]), "  the fighter: one-handed weapons, shields, accessories")
 	g._open_shop()
 	check(g.shop.filter(func(x): return Data.CHARMS.has(x[0])).size() == 2, "the shop sells two charms")
@@ -911,6 +914,33 @@ func _events_and_map() -> void:
 	check(not g.map_peek and g.mode == "fight", "  BACK: the fight again")
 	check(g.map_lines.size() == 1, "  the line stays on the map")
 	g.mode = "map"
+
+
+func _options() -> void:
+	g.mode = "menu"
+	g.options_open = false
+	var mb: Dictionary = g.hud.menu_buttons()
+	g.hud.tap(mb.options.get_center())
+	check(g.options_open, "the menu's OPTIONS: the options sheet")
+	var r: Dictionary = g.hud.options_rects()
+	var was: bool = g.auto_card
+	g.hud._input(_touch(r.auto.get_center(), true))
+	check(g.auto_card != was, "  AUTO CARD switched")
+	g.hud._input(_touch(r.auto.get_center(), true))
+	g.hud._input(_touch(r.back.get_center(), true))
+	check(not g.options_open, "  BACK closes it")
+	g.all_in_view = true  # the game's view
+	g.set_layout(g.L.upright)
+	g.new_run()
+	g._start_fight([["rat", 1]])
+	await frames(2)
+	var cog: Rect2 = g.hud.cog_button()
+	g.hud._input(_touch(cog.get_center(), true))
+	check(g.options_open and g.mode == "fight", "the cog in a fight: the options, over it")
+	g.hud._input(_touch(g.hud.options_rects().back.get_center(), true))
+	check(not g.options_open and g.mode == "fight", "  BACK: the fight again")
+	g.all_in_view = false
+	g.set_layout(g.L.upright)
 
 
 func _acts() -> void:

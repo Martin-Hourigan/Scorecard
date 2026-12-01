@@ -64,6 +64,8 @@ func stage_bottom() -> float:
 func _input(e: InputEvent) -> void:
 	if face_of >= 0:
 		return
+	if _options_input(e):
+		return
 	if _map_input(e):
 		return
 	if e is InputEventScreenTouch:
@@ -322,10 +324,8 @@ func menu_buttons() -> Dictionary:
 	var m := _mid()
 	return {
 		"start": Rect2(m.x - 40, m.y + 4, 80, 18),
-		"rotation": Rect2(m.x - 46, m.y + 28, 92, 14),
-		"view": Rect2(m.x - 56, m.y + 46, 112, 14),
-		"auto": Rect2(m.x - 56, m.y + 64, 112, 14),
-		"update": Rect2(m.x - 50, m.y + 84, 100, 14),
+		"options": Rect2(m.x - 40, m.y + 28, 80, 14),
+		"update": Rect2(m.x - 50, m.y + 50, 100, 14),
 	}
 
 
@@ -335,12 +335,8 @@ func tap(p: Vector2) -> void:
 			var mb := menu_buttons()
 			if mb.start.has_point(p):
 				game.new_run()
-			elif mb.rotation.has_point(p):
-				game.next_rotation()
-			elif mb.view.has_point(p):
-				game.toggle_view()
-			elif mb.auto.has_point(p):
-				game.toggle_auto_card()
+			elif mb.options.has_point(p):
+				game.options_open = true
 			elif mb.update.has_point(p):
 				game.update_tap()
 		"over":
@@ -405,6 +401,8 @@ func _draw() -> void:
 		return
 	if game.mode == "menu":
 		_draw_menu()
+		if game.options_open:
+			_draw_options()
 		return
 	if game.mode in ["map", "shop", "rest", "event"] or game.enemies.is_empty():
 		if game.mode == "map":
@@ -422,13 +420,20 @@ func _draw() -> void:
 		_draw_popups()
 		if game.mode in ["shop", "rest", "event"]:
 			_draw_map_button()
-			if game.map_peek:
-				_draw_map_peek()
+		if game.mode in ["shop", "rest", "event", "map", "equip"]:
+			_draw_cog()
+		if game.map_peek:
+			_draw_map_peek()
+		if game.options_open:
+			_draw_options()
 		return
 	if game.mode == "equip":
 		_draw_equip()
 		_draw_card()
 		_draw_popups()
+		_draw_cog()
+		if game.options_open:
+			_draw_options()
 		return
 	_draw_big_numbers()  # on the dice, wherever the view has them
 	_draw_you()  # each thing rides on the table where it lies
@@ -454,8 +459,11 @@ func _draw() -> void:
 		_draw_swap()
 	_draw_popups()
 	_draw_map_button()
+	_draw_cog()
 	if game.map_peek:
 		_draw_map_peek()
+	if game.options_open:
+		_draw_options()
 
 
 func _draw_popups() -> void:
@@ -955,6 +963,12 @@ func _draw_lines(at: Vector2, lines: Array) -> void:
 		y += 7
 
 
+## A die find's name: "die:8" a d8, "die:2" a coin.
+func _die_name(what: String) -> String:
+	var sides := int(what.substr(4))
+	return "A coin" if sides == 2 else "A d%d" % sides
+
+
 ## An overlay card, described: the row it goes on (or NEW ROW and its
 ## numbers), what it changes.
 func overlay_lines(o: String) -> Array:
@@ -1043,12 +1057,12 @@ func _draw_finds() -> void:
 		if s[0] == game.reward_pick:
 			draw_rect(r.grow(1), Pal.RED, false, 1.0)
 		var f: String = s[0]
-		var name: String = "A die" if f == "die" else _name_of(f)
+		var name: String = _die_name(f) if f.begins_with("die:") else _name_of(f)
 		var below := _text_wrap(r.get_center().x, r.position.y + 5, name.to_upper(), r.size.x - 4, Pal.INK)
 		draw_rect(Rect2(r.position.x + 4, below, r.size.x - 8, 1), Pal.INK)
 		var y := below + 5
-		if f == "die":
-			_text_mid(r.get_center().x, y, "+1 D6", Pal.PENCIL)
+		if f.begins_with("die:"):
+			_text_mid(r.get_center().x, y, "FOR THE RUN", Pal.PENCIL)
 			continue
 		draw_rect(Rect2(r.position.x + 4, r.position.y + 2, r.size.x - 8, 2), _color_of(f))
 		for line in item_lines(f):
@@ -1152,7 +1166,7 @@ func _draw_equip() -> void:
 
 func _draw_menu() -> void:
 	var m := _mid()
-	var r := Rect2(m.x - 74, m.y - 72, 148, 184)
+	var r := Rect2(m.x - 74, m.y - 72, 148, 156)
 	_paper(r)
 	_text_mid(m.x, m.y - 56, "SCORECARD", Pal.INK, 2)
 	draw_rect(Rect2(m.x - 62, m.y - 42, 124, 1), Pal.INK)
@@ -1162,12 +1176,9 @@ func _draw_menu() -> void:
 	draw_rect(mb.start, Pal.PAPER_DARK)
 	draw_rect(mb.start, Pal.INK, false, 1.0)
 	_text_mid(mb.start.get_center().x, mb.start.position.y + 6, "NEW RUN", Pal.INK)
-	draw_rect(mb.rotation, Pal.INK, false, 1.0)
-	_text_mid(mb.rotation.get_center().x, mb.rotation.position.y + 4, "ROTATION: " + game.rotation.to_upper(), Pal.INK)
-	draw_rect(mb.auto, Pal.INK, false, 1.0)
-	_text_mid(mb.auto.get_center().x, mb.auto.position.y + 4, "AUTO CARD: " + ("ON" if game.auto_card else "OFF"), Pal.INK)
-	draw_rect(mb.view, Pal.INK, false, 1.0)
-	_text_mid(mb.view.get_center().x, mb.view.position.y + 4, "VIEW: " + ("ALL IN VIEW" if game.all_in_view else "LOOK UP"), Pal.INK)
+
+	draw_rect(mb.options, Pal.INK, false, 1.0)
+	_text_mid(mb.options.get_center().x, mb.options.position.y + 4, "OPTIONS", Pal.INK)
 	_text_mid(mb.update.get_center().x, mb.update.position.y + 4, game.update_label(), Pal.PENCIL)
 	_text(Vector2(r.position.x + 4, r.end.y - 9), "V" + game.Update.current(), Pal.PENCIL)
 
@@ -1343,7 +1354,9 @@ func _heading_button(sheet: Rect2) -> Rect2:
 func _shop_name(what: String) -> String:
 	if what.begins_with("up:"):
 		return "UPGRADE " + Data.GEAR[what.substr(3)].name.to_upper()
-	return {"die": "A DIE", "mend": "MEND %d" % Data.MEND}.get(what, _name_of(what).to_upper() if Data.GEAR.has(what) or Data.CHARMS.has(what) or Data.OVERLAYS.has(what) else what)
+	if what.begins_with("die:"):
+		return _die_name(what).to_upper()
+	return {"mend": "MEND %d" % Data.MEND}.get(what, _name_of(what).to_upper() if Data.GEAR.has(what) or Data.CHARMS.has(what) or Data.OVERLAYS.has(what) else what)
 
 
 func _tap_shop(p: Vector2) -> void:
@@ -1391,8 +1404,8 @@ func _draw_shop() -> void:
 			for line in item_lines(what):
 				_text(Vector2(r.detail.position.x, y), line[0], line[1])
 				y += 7
-		elif what == "die":
-			_text(Vector2(r.detail.position.x, y), "+1 D6 FOR THE RUN", Pal.PENCIL)
+		elif what.begins_with("die:"):
+			_text(Vector2(r.detail.position.x, y), "+" + _die_name(what).to_upper() + " FOR THE RUN", Pal.PENCIL)
 		else:
 			_text(Vector2(r.detail.position.x, y), "HEAL %d" % Data.MEND, Pal.PENCIL)
 	draw_rect(r.leave, Pal.PAPER_DARK)
@@ -2072,7 +2085,7 @@ func map_button() -> Rect2:
 
 func erase_button() -> Rect2:
 	var sheet := _map_sheet()
-	return Rect2(sheet.position.x + 108, sheet.position.y + 2, 34, 11)
+	return Rect2(sheet.position.x + 124, sheet.position.y + 2, 26, 11)
 
 
 func _draw_map_button() -> void:
@@ -2162,3 +2175,90 @@ func _draw_event() -> void:
 		_paper(rc, Pal.PAPER if ok else Pal.PAPER_DARK)
 		draw_rect(rc, Pal.INK if ok else Pal.PENCIL, false, 1.0)
 		_text_mid(rc.get_center().x, rc.position.y + 6, ev.choices[k].text, Pal.INK if ok else Pal.PENCIL)
+
+
+# ── Options: from the menu, or the cog in a run ────────────────────────────────
+
+## The cog: in a fight where the layout puts it; on a sheet (map, shop,
+## rest, event, equipment) at its heading's right.
+func cog_button() -> Rect2:
+	if game.mode in ["fight", "reward"]:
+		return game.L.get("cog_btn", Rect2())
+	if game.mode in ["shop", "equip"]:
+		var side := _side_sheet()
+		return Rect2(side.position.x + 136, side.position.y + 2, 13, 11)
+	if game.mode == "map":
+		var msheet := _map_sheet()
+		return Rect2(msheet.position.x + 108, msheet.position.y + 2, 13, 11)
+	if game.mode in ["rest", "event"]:
+		var sheet := _map_sheet()
+		return Rect2(sheet.end.x - 74, sheet.position.y + 2, 13, 11)
+	return Rect2()
+
+
+func _draw_cog() -> void:
+	var r := cog_button()
+	if r.size.x <= 0 or game.map_peek or game.options_open:
+		return
+	_paper(r)
+	var c := r.get_center().floor()  # a cogwheel: a ring with teeth
+	for v in [Vector2(-1, -4), Vector2(-1, 3), Vector2(-4, -1), Vector2(3, -1)]:
+		draw_rect(Rect2(c + v, Vector2(2, 1) if v.y != -1 else Vector2(1, 2)), Pal.INK)
+	for v in [Vector2(-3, -3), Vector2(2, -3), Vector2(-3, 2), Vector2(2, 2)]:
+		draw_rect(Rect2(c + v, Vector2.ONE), Pal.INK)
+	draw_rect(Rect2(c + Vector2(-2, -2), Vector2(4, 4)), Pal.INK)
+	draw_rect(Rect2(c + Vector2(-1, -1), Vector2(2, 2)), Pal.PAPER)
+
+
+func options_rects() -> Dictionary:
+	var m := _mid()
+	var sheet := Rect2(m.x - 70, m.y - 56, 140, 112)
+	var in_run: bool = game.mode != "menu"
+	return {
+		"sheet": sheet,
+		"rotation": Rect2(m.x - 56, m.y - 30, 112, 14),
+		"auto": Rect2(m.x - 56, m.y - 10, 112, 14),
+		"menu": Rect2(m.x - 56, m.y + 10, 112, 14) if in_run else Rect2(),
+		"back": Rect2(m.x - 30, m.y + 34, 60, 14),
+	}
+
+
+func _draw_options() -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(game.L.size)), Color(0, 0, 0, 0.45))
+	var r := options_rects()
+	_paper(r.sheet)
+	_text_mid(r.sheet.get_center().x, r.sheet.position.y + 6, "OPTIONS", Pal.INK)
+	draw_rect(Rect2(r.sheet.position.x + 6, r.sheet.position.y + 14, r.sheet.size.x - 12, 1), Pal.INK)
+	var labels := {"rotation": "ROTATION: " + game.rotation.to_upper(), "auto": "AUTO CARD: " + ("ON" if game.auto_card else "OFF"),
+		"menu": "QUIT TO MENU", "back": "BACK"}
+	for k in labels:
+		var b: Rect2 = r[k]
+		if b.size.x <= 0:
+			continue
+		if k == "back":
+			draw_rect(b, Pal.PAPER_DARK)
+		draw_rect(b, Pal.INK, false, 1.0)
+		_text_mid(b.get_center().x, b.position.y + 4, labels[k], Pal.INK)
+
+
+## Touches for the options: the cog opens them; open, they take every touch.
+func _options_input(e: InputEvent) -> bool:
+	if not game.options_open:
+		if e is InputEventScreenTouch and e.pressed and not game.map_peek and cog_button().size.x > 0 and cog_button().grow(2).has_point(e.position):
+			game.options_open = true
+			get_viewport().set_input_as_handled()
+			return true
+		return false
+	if e is InputEventScreenTouch and e.pressed:
+		var r := options_rects()
+		if r.rotation.has_point(e.position):
+			game.next_rotation()
+		elif r.auto.has_point(e.position):
+			game.toggle_auto_card()
+		elif r.menu.size.x > 0 and r.menu.has_point(e.position):
+			game.options_open = false
+			game.mode = "menu"
+		elif r.back.has_point(e.position) or not r.sheet.has_point(e.position):
+			game.options_open = false
+	get_viewport().set_input_as_handled()
+	return true

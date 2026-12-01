@@ -141,6 +141,8 @@ const CHARM_NUMBERS := {"mending": 1, "whetstone": 2, "iron_ring": 2, "knot": 5,
 ## weapon or shield instead of the overlay: ELITE_WEAPON); a boss the rare
 ## things: a piece of equipment, another die, a charm. The shop sells it all.
 const ELITE_WEAPON := 0.3
+## The dice that can turn up (a boss's find, the shop): 2 is a coin.
+const DIE_KINDS := [2, 4, 6, 8, 10]
 
 ## Overlay cards: laid over a set row of the scorecard (never Strike or
 ## Guard - only weapons and shields touch those), changing it: add / mult on

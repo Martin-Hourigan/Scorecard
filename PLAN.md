@@ -362,6 +362,17 @@ heavy dice on velvet")
 - AUTO CARD setting (menu, saved, on by default): upright, rolling tucks the
   scorecard away; once the dice line up it slides back up.
 
+- OPTIONS (Martin): the menu is NEW RUN / OPTIONS / updates; OPTIONS =
+  ROTATION, AUTO CARD (and, in a run, QUIT TO MENU), BACK. A cogwheel opens
+  it in a run: beside the map button in a fight, in the headings of the map,
+  shop, rest, event and equip sheets. One view now: ALL IN VIEW (LOOK UP's
+  code kept, not offered).
+- Dice of every kind as finds (a boss's, the shop's): "die:N" from DIE_KINDS
+  2 (a COIN: a thin copper eight-sided disc, 1 / 2), 4, 6, 8, 10; found dice
+  join the d6s (game.extra_dice). Dev --extra 2,8.
+- Altering dice (Martin's idea, to brainstorm before building): faces
+  swapped, +1 on a face, wild faces, weighted (physically loaded) dice, ...
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

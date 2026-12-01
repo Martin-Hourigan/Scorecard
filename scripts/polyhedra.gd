@@ -5,10 +5,12 @@ class_name Polyhedra
 ##   normals  Array[Vector3], outward face normals
 ##   values   PackedInt32Array, the number on each face (opposites sum to sides+1)
 ##   read_down  true for the d4, whose result is the face it lands on
+## A d2 is a coin: a thin eight-sided disc, 1 on one face, 2 on the other
+## (its rim faces count for nothing: value 0).
 
 const PHI := 1.6180339887
 const SIDES := [4, 6, 8, 10, 12, 20]
-const RADIUS := {4: 1.35, 6: 1.1, 8: 1.15, 10: 1.1, 12: 1.1, 20: 1.3}  # a big d20, so its numbers read under the pixel filter
+const RADIUS := {2: 1.05, 4: 1.35, 6: 1.1, 8: 1.15, 10: 1.1, 12: 1.1, 20: 1.3}  # a big d20, so its numbers read under the pixel filter
 const SIZE := 0.72  # every die, all at once (Martin: 15% smaller, then "even smaller")
 
 
@@ -21,11 +23,15 @@ static func build(sides: int) -> Dictionary:
 	var normals: Array[Vector3] = []
 	for f in faces:
 		normals.append((verts[f[1]] - verts[f[0]]).cross(verts[f[2]] - verts[f[0]]).normalized())
+	var values := _face_values(normals)
+	if sides == 2:  # the coin: 1 up, 2 down, its rim nothing
+		for i in normals.size():
+			values[i] = 1 if normals[i].y > 0.9 else (2 if normals[i].y < -0.9 else 0)
 	return {
 		"verts": verts,
 		"faces": faces,
 		"normals": normals,
-		"values": _face_values(normals),
+		"values": values,
 		"read_down": sides == 4,
 	}
 
@@ -33,6 +39,11 @@ static func build(sides: int) -> Dictionary:
 static func _vertices(sides: int) -> PackedVector3Array:
 	var v := PackedVector3Array()
 	match sides:
+		2:  # a coin: an eight-sided disc
+			for k in 8:
+				var t := (k + 0.5) * TAU / 8.0
+				v.append(Vector3(cos(t), 0.22, sin(t)))
+				v.append(Vector3(cos(t), -0.22, sin(t)))
 		4:
 			v = PackedVector3Array([Vector3(1, 1, 1), Vector3(1, -1, -1), Vector3(-1, 1, -1), Vector3(-1, -1, 1)])
 		6:

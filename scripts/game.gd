@@ -39,7 +39,8 @@ var stage  # the enemies' end of the table (3D)
 var L := {}  # the layout in use
 var rotation := "auto"  # the ROTATION setting
 var auto_card := true  # the AUTO CARD setting: upright, the scorecard tucks away for a throw, up again once the dice line up
-var all_in_view := false  # the VIEW setting: the enemies along the top, no looking up (else LOOK UP)
+var all_in_view := true  # the enemies along the top, no looking up (the only view now; LOOK UP kept for later)
+var options_open := false  # the options sheet open (from the menu, or the cog in a run): the enemies along the top, no looking up (else LOOK UP)
 var follow_screen := true  # lay out to the screen's shape (tests turn it off)
 var mode := "menu"  # menu, map, fight, reward, equip, shop, over
 var won := false
@@ -48,7 +49,7 @@ var busy := false  # the enemy's turn is playing out
 # the run
 var gear := {}  # slot (left, right, accessory) -> item, or ""
 var bag: Array = []  # items you carry but don't hold
-var extra_d6 := 0  # d6s found on the way
+var extra_dice: Array = []  # dice found on the way (their sides: 2 a coin, 4, 6, 8, 10)
 var picked := ""  # equip screen: the bag item picked up
 var charms: Array = []  # charms found (as many as you like)
 var upgraded: Array = []  # items made + (at a rest stop, or bought)
@@ -227,9 +228,14 @@ func _dev_args() -> void:
 				var p := v.split(",")
 				gear = {"left": p[0], "right": p[1], "accessory": p[2] if p.size() > 2 else ""}
 				_start_fight(Data.ACTS[act].fights[0][0])
+			"--extra":  # found dice of any kind: 2,8 (a coin, a d8) (after --fight etc.)
+				extra_dice = Array(v.split(",")).map(func(x): return int(x))
+				table.set_dice(Rules.dice_for(gear, extra_dice, upgraded))
 			"--dice":  # n more d6s, as if found (after --fight etc.)
-				extra_d6 = int(v)
-				table.set_dice(Rules.dice_for(gear, extra_d6, upgraded))
+				extra_dice = []
+				for k in int(v):
+					extra_dice.append(6)
+				table.set_dice(Rules.dice_for(gear, extra_dice, upgraded))
 			"--kept":  # the first n dice kept on the shelf (to see it fill up)
 				for k in mini(int(v), table.dice.size()):
 					table.kept[table.dice[k]] = true
@@ -257,7 +263,7 @@ func new_run() -> void:
 	bag = []
 	charms = []
 	upgraded = []
-	extra_d6 = 0
+	extra_dice = []
 	picked = ""
 	overlays = {}
 	max_hp = Data.PLAYER.hp
@@ -390,7 +396,7 @@ func _open_shop() -> void:
 	var can: Array = upgradable()
 	if not can.is_empty():
 		shop.append(["up:" + can.pick_random(), Data.UPGRADE_PRICE, false])
-	shop.append(["die", Data.PRICES.die, false])
+	shop.append(["die:%d" % Data.DIE_KINDS.pick_random(), Data.PRICES.die, false])
 	shop.append(["mend", Data.PRICES.mend, false])
 	mode = "shop"
 
@@ -403,12 +409,12 @@ func buy(k: int) -> bool:
 		return false
 	gold -= s[1]
 	match s[0]:
-		"die":
-			extra_d6 += 1
 		"mend":
 			hp = mini(max_hp, hp + Data.MEND)
 		_:
-			if s[0].begins_with("up:"):
+			if s[0].begins_with("die:"):
+				extra_dice.append(int(s[0].substr(4)))
+			elif s[0].begins_with("up:"):
 				upgraded.append(s[0].substr(3))
 			elif Data.CHARMS.has(s[0]):
 				charms.append(s[0])
@@ -454,7 +460,7 @@ func _start_fight(group: Array) -> void:
 	freeze_next = 0
 	steal_next = 0
 	seal_next = 0
-	table.set_dice(Rules.dice_for(gear, extra_d6, upgraded))
+	table.set_dice(Rules.dice_for(gear, extra_dice, upgraded))
 	_new_turn()
 	if charms.has("knot"):
 		block += Data.CHARM_NUMBERS.knot
@@ -984,7 +990,7 @@ func rewards(kind: String) -> Array:
 	match kind:
 		"boss":
 			out.append_array(gear_left.slice(0, 1))
-			out.append("die")
+			out.append("die:%d" % Data.DIE_KINDS.pick_random())
 			out.append_array(new_charms.slice(0, 1))
 		"elite":
 			out.append_array(new_charms.slice(0, 2))
@@ -1074,8 +1080,8 @@ func take(find: String) -> void:
 	picked = ""
 	reward_pick = ""
 	sheet_to = 0.0
-	if find == "die":
-		extra_d6 += 1
+	if find.begins_with("die:"):
+		extra_dice.append(int(find.substr(4)))
 	elif Data.CHARMS.has(find):
 		charms.append(find)
 		_kick(find)
@@ -1294,7 +1300,6 @@ func _load_settings() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS) == OK:
 		rotation = str(cf.get_value("screen", "rotation", "auto"))
-		all_in_view = bool(cf.get_value("screen", "all_in_view", false))
 		auto_card = bool(cf.get_value("screen", "auto_card", true))
 	if not rotation in ROTATIONS:
 		rotation = "auto"
