@@ -353,6 +353,12 @@ heavy dice on velvet")
   or shield as its card, an accessory's rows) - the rows it would change
   pulse red; tapped again it's taken.
 
+- The same try-on in the SHOP and on the EQUIP screen: their sheets sit
+  beside the scorecard (sideways) or above it, drawn up (upright); the thing
+  picked (a weapon or shield, an overlay card, an upgrade, an accessory) is
+  laid on the card, the rows it would change pulsing red. LEAVE / DONE in
+  the sheet's heading.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

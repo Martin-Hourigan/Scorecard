@@ -245,7 +245,7 @@ func _dev_args() -> void:
 				_open_shop()
 			"--equip":
 				new_run()
-				bag = ["dagger", "greatsword", "bow", "coin"]
+				bag = ["axe", "buckler", "tower", "coin"]
 				mode = "equip"
 
 
@@ -1015,12 +1015,16 @@ func pick_find(find: String) -> void:
 		reward_pick = find
 
 
-## The scorecard as it would be with a find: an overlay card laid on, or a
-## piece of equipment held (in its slot); else as it is.
+## The scorecard as it would be with something: an overlay card laid on, a
+## piece of equipment held (in its slot), an upgrade ("up:sword") made; ""
+## or anything else: as what you hold makes it now.
 func preview_card(find: String) -> Array:
 	var g := gear.duplicate()
 	var ov := overlays.duplicate()
-	if Data.OVERLAYS.has(find):
+	var up := upgraded.duplicate()
+	if find.begins_with("up:"):
+		up.append(find.substr(3))
+	elif Data.OVERLAYS.has(find):
 		ov[_overlay_key(find)] = find
 	elif Data.GEAR.has(find):
 		match Data.GEAR[find].slot:
@@ -1033,9 +1037,7 @@ func preview_card(find: String) -> Array:
 			"two":
 				g.right = find
 				g.left = ""
-	else:
-		return card
-	var out := Rules.card_for(g, upgraded, ov)
+	var out := Rules.card_for(g, up, ov)
 	for e in out:
 		var was := _entry(e.id)
 		e.used = was.get("used", false)

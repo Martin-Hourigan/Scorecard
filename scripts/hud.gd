@@ -199,7 +199,8 @@ func card_rect() -> Rect2:
 	if not game.L.get("sheet", false):
 		return card
 	var h := _card_height()
-	var top: float = game.L.size.y - game.L.peek - _sheet_travel() * game.sheet
+	var up: float = 1.0 if game.mode in ["shop", "equip"] else game.sheet  # shown whole there
+	var top: float = game.L.size.y - game.L.peek - _sheet_travel() * up
 	return Rect2(card.position.x, top, card.size.x, h)
 
 
@@ -247,21 +248,51 @@ func slips() -> Array:
 func shown_card() -> Array:
 	if not _previewing():
 		return game.card
-	var frame := Engine.get_process_frames()
-	if _pv_frame != frame or _pv_find != game.reward_pick:  # worked out once a frame
-		_pv_card = game.preview_card(game.reward_pick)
-		_pv_frame = frame
-		_pv_find = game.reward_pick
+	_work_out_preview()
 	return _pv_card
 
 
+## The card as it is (to see what a pick changes): in a shop or the equip
+## screen, from what you hold now.
+func _base_card() -> Array:
+	if not game.mode in ["shop", "equip"]:
+		return game.card
+	_work_out_preview()
+	return _pv_base
+
+
 var _pv_card: Array = []
+var _pv_base: Array = []
 var _pv_frame := -1
-var _pv_find := ""
+var _pv_find := "-"
+
+
+func _work_out_preview() -> void:
+	var frame := Engine.get_process_frames()
+	var find := _trying()
+	if _pv_frame != frame or _pv_find != find:  # worked out once a frame
+		_pv_card = game.preview_card(find)
+		_pv_base = game.preview_card("") if game.mode in ["shop", "equip"] else game.card
+		_pv_frame = frame
+		_pv_find = find
+
+
+## What's being tried on the card: the find picked, the shop's thing picked,
+## the bag item picked up ("" for nothing).
+func _trying() -> String:
+	match game.mode:
+		"reward":
+			return game.reward_pick
+		"shop":
+			if shop_pick >= 0 and shop_pick < game.shop.size() and not game.shop[shop_pick][2]:
+				return game.shop[shop_pick][0]
+		"equip":
+			return game.picked
+	return ""
 
 
 func _previewing() -> bool:
-	return game.mode == "reward" and game.reward_pick != ""
+	return (game.mode == "reward" and game.reward_pick != "") or game.mode in ["shop", "equip"]
 
 
 func _shown_entry(id: String) -> Dictionary:
@@ -274,9 +305,12 @@ func _shown_entry(id: String) -> Dictionary:
 ## Whether a row on the shown card differs from the card as it is (a find
 ## laid on it, to see what it changes).
 func _changed_row(e: Dictionary) -> bool:
-	if not _previewing():
+	if not _previewing() or _trying() == "":
 		return false
-	var was: Dictionary = game._entry(e.id)
+	var was := {}
+	for b in _base_card():
+		if b.id == e.id:
+			was = b
 	return was.is_empty() or was.def != e.def or was.item != e.item or was.get("overlay", "") != e.get("overlay", "")
 
 
@@ -374,16 +408,23 @@ func _draw() -> void:
 			_draw_map()
 		elif game.mode == "shop":
 			_draw_shop()
+			_draw_card()
 		elif game.mode == "rest":
 			_draw_rest()
 		elif game.mode == "event":
 			_draw_event()
 		elif game.mode == "equip":
 			_draw_equip()
+			_draw_card()
 		_draw_popups()
+		if game.mode in ["shop", "rest", "event"]:
+			_draw_map_button()
+			if game.map_peek:
+				_draw_map_peek()
 		return
 	if game.mode == "equip":
 		_draw_equip()
+		_draw_card()
 		_draw_popups()
 		return
 	_draw_big_numbers()  # on the dice, wherever the view has them
@@ -428,7 +469,7 @@ func _draw_card() -> void:
 		draw_rect(Rect2(card.get_center().x - 10, card.position.y + 2, 20, 1), Pal.PAPER_DARK)
 	_text_mid(card.get_center().x, card.position.y + 5, "SCORECARD", Pal.INK)
 	draw_rect(Rect2(card.position.x + 3, card.position.y + 13, card.size.x - 6, 1), Pal.INK)
-	var rolled: bool = game.rolled and game.table.state == "idle"
+	var rolled: bool = game.rolled and game.table.state == "idle" and game.mode in ["fight", "reward"]
 	_draw_laid_cards()
 	for r in rows():
 		var e: Dictionary = _shown_entry(r[0])
@@ -1019,28 +1060,26 @@ func _draw_finds() -> void:
 # item back in the bag.
 
 func equip_rects() -> Dictionary:
-	var size: Vector2 = Vector2(game.L.size)
-	var sheet := Rect2(6, 6, size.x - 12, size.y - 12)
+	var sheet := _side_sheet()
 	var out := {"sheet": sheet, "slots": {}, "bag": []}
-	var slot_w := 112.0 if not game.L.upright else floorf((sheet.size.x - 16) / 3.0)
-	var slot_h := 30.0
+	var slot_w := 104.0 if not game.L.upright else floorf((sheet.size.x - 16) / 3.0)
+	var slot_h := 24.0
 	var i := 0
 	for s in Data.SLOTS:
 		if game.L.upright:
 			out.slots[s] = Rect2(sheet.position.x + 5 + i * (slot_w + 3), sheet.position.y + 22, slot_w, slot_h)
 		else:
-			out.slots[s] = Rect2(sheet.position.x + 6, sheet.position.y + 22 + i * (slot_h + 6), slot_w, slot_h)
+			out.slots[s] = Rect2(sheet.position.x + 6, sheet.position.y + 22 + i * (slot_h + 4), slot_w, slot_h)
 		i += 1
-	var bag_x := sheet.position.x + (6.0 if game.L.upright else 126.0)
-	var bag_y := sheet.position.y + (64.0 if game.L.upright else 22.0)
+	var bag_x := sheet.position.x + 6.0
+	var bag_y := sheet.position.y + (52.0 if game.L.upright else 110.0)
 	for k in game.bag.size():
-		out.bag.append([game.bag[k], Rect2(bag_x, bag_y + 10 + k * 13, 104, 12)])
+		out.bag.append([game.bag[k], Rect2(bag_x, bag_y + 10 + k * 13, 100, 12)])
 	if game.L.upright:
-		out.detail = Rect2(sheet.position.x + 112, bag_y, sheet.size.x - 118, 200)
-		out.done = Rect2(sheet.get_center().x - 30, sheet.end.y - 22, 60, 16)
+		out.detail = Rect2(sheet.position.x + 112, bag_y + 2, sheet.size.x - 116, 170)
 	else:
-		out.detail = Rect2(sheet.position.x + 236, sheet.position.y + 22, sheet.size.x - 242, 150)
-		out.done = Rect2(sheet.position.x + 6, sheet.end.y - 22, 112, 16)
+		out.detail = Rect2(sheet.position.x + 116, sheet.position.y + 22, sheet.size.x - 120, 170)
+	out.done = _heading_button(sheet)
 	return out
 
 
@@ -1105,7 +1144,7 @@ func _draw_equip() -> void:
 			y += 7
 	draw_rect(r.done, Pal.PAPER_DARK)
 	draw_rect(r.done, Pal.INK, false, 1.0)
-	_text_mid(r.done.get_center().x, r.done.position.y + 6, "DONE", Pal.INK)
+	_text_mid(r.done.get_center().x, r.done.position.y + 3, "DONE", Pal.INK)
 
 
 func _draw_menu() -> void:
@@ -1273,14 +1312,27 @@ var shop_pick := -1
 
 
 func shop_rects() -> Dictionary:
-	var sheet := _map_sheet()
+	var sheet := _side_sheet()
 	var rows := []
 	for k in game.shop.size():
-		rows.append(Rect2(sheet.position.x + 6, sheet.position.y + 22 + k * 15, 120, 14))
-	var detail := Rect2(sheet.position.x + 134, sheet.position.y + 22, sheet.size.x - 140, 120)
+		rows.append(Rect2(sheet.position.x + 6, sheet.position.y + 22 + k * 13, 104, 12))
+	var detail := Rect2(sheet.position.x + 116, sheet.position.y + 22, sheet.size.x - 120, 170)
 	if game.L.upright:
-		detail = Rect2(sheet.position.x + 6, sheet.position.y + 22 + game.shop.size() * 15 + 8, sheet.size.x - 12, 140)
-	return {"sheet": sheet, "rows": rows, "detail": detail, "leave": Rect2(sheet.get_center().x - 30, sheet.end.y - 20, 60, 14)}
+		detail = Rect2(sheet.position.x + 6, sheet.position.y + 22 + game.shop.size() * 13 + 6, sheet.size.x - 12, 90)
+	return {"sheet": sheet, "rows": rows, "detail": detail, "leave": _heading_button(sheet)}
+
+
+## The shop's and the equip screen's sheet: beside the scorecard (sideways)
+## or above it, drawn up (upright) - so what you pick can be tried on it.
+func _side_sheet() -> Rect2:
+	if game.L.upright:
+		return Rect2(6, 6, 204, 232)
+	return Rect2(158, 6, 222, 204)
+
+
+## A button in a sheet's heading (LEAVE, DONE).
+func _heading_button(sheet: Rect2) -> Rect2:
+	return Rect2(sheet.position.x + 64, sheet.position.y + 2, 36, 11)
 
 
 func _shop_name(what: String) -> String:
@@ -1315,14 +1367,14 @@ func _draw_shop() -> void:
 		if k == shop_pick:
 			draw_rect(rc, Color(Pal.GOLD, 0.3))
 		var col := Pal.PENCIL if s[2] or game.gold < s[1] else Pal.INK
-		if Data.GEAR.has(s[0]) or Data.CHARMS.has(s[0]) or s[0].begins_with("up:"):
-			draw_rect(Rect2(rc.position + Vector2(2, 5), Vector2(4, 4)), _color_of(s[0].trim_prefix("up:")))
-		_text(rc.position + Vector2(9, 5), _shop_name(s[0]), col)
+		if Data.GEAR.has(s[0]) or Data.CHARMS.has(s[0]) or Data.OVERLAYS.has(s[0]) or s[0].begins_with("up:"):
+			draw_rect(Rect2(rc.position + Vector2(2, 4), Vector2(4, 4)), _color_of(s[0].trim_prefix("up:")))
+		_text(rc.position + Vector2(9, 4), _shop_name(s[0]), col)
 		if s[2]:
-			_text_right(Vector2(rc.end.x - 2, rc.position.y + 5), "SOLD", Pal.PENCIL)
+			_text_right(Vector2(rc.end.x - 2, rc.position.y + 4), "SOLD", Pal.PENCIL)
 		else:
-			_text_right(Vector2(rc.end.x - 10, rc.position.y + 5), str(s[1]), col)
-			draw_circle(rc.position + Vector2(rc.size.x - 5, 7), 2.5, Pal.GOLD)
+			_text_right(Vector2(rc.end.x - 10, rc.position.y + 4), str(s[1]), col)
+			draw_circle(rc.position + Vector2(rc.size.x - 5, 6), 2.5, Pal.GOLD)
 	if shop_pick >= 0 and shop_pick < game.shop.size():
 		var what: String = game.shop[shop_pick][0]
 		var y: float = r.detail.position.y
@@ -1340,7 +1392,7 @@ func _draw_shop() -> void:
 			_text(Vector2(r.detail.position.x, y), "HEAL %d" % Data.MEND, Pal.PENCIL)
 	draw_rect(r.leave, Pal.PAPER_DARK)
 	draw_rect(r.leave, Pal.INK, false, 1.0)
-	_text_mid(r.leave.get_center().x, r.leave.position.y + 5, "LEAVE", Pal.INK)
+	_text_mid(r.leave.get_center().x, r.leave.position.y + 3, "LEAVE", Pal.INK)
 
 
 # ── Charms ─────────────────────────────────────────────────────────────────────
@@ -2008,8 +2060,8 @@ func map_button() -> Rect2:
 	if game.mode in ["fight", "reward"]:
 		return game.L.get("map_btn", Rect2())
 	if game.mode in ["shop", "rest", "event"]:
-		var sheet := _map_sheet()
-		return Rect2(sheet.end.x - 92, sheet.position.y + 2, 24, 11)
+		var sheet := _side_sheet() if game.mode == "shop" else _map_sheet()
+		return Rect2(sheet.position.x + 108, sheet.position.y + 2, 24, 11)
 	return Rect2()
 
 
