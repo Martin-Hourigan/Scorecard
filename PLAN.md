@@ -346,6 +346,13 @@ heavy dice on velvet")
 - Upgrades (rest stop, shop) show the change: the line as it is now, struck
   through in pencil, then what it becomes, marked > in red.
 
+- Rewards tried on first (Martin: "the scorecard should show and when you
+  click them once it should show what it will change"): the finds lie where
+  the enemies were (layout reward_area), the scorecard drawn up; a find
+  tapped once is laid on the card to see (overlay card on its row, a weapon
+  or shield as its card, an accessory's rows) - the rows it would change
+  pulse red; tapped again it's taken.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

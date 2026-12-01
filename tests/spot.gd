@@ -415,7 +415,11 @@ func _finds_and_end() -> void:
 	g.tap_box("three")
 	check(g.mode == "reward" and g.finds.size() == 3 and g.gold > gold0 and g.finds.all(func(x): return Data.OVERLAYS.has(x)), "an enemy down: gold, and three overlay cards to pick from", "%s +%d" % [g.finds, g.gold - gold0])
 	var f: String = g.finds[0]
-	g.take(f)
+	var slip: Rect2 = g.hud.slips()[0][1]
+	g.hud.tap(slip.get_center())
+	check(g.reward_pick == f and g.mode == "reward" and g.hud.shown_card().any(func(e): return e.get("overlay", "") == f), "  a find tapped once: laid on the scorecard to see (not taken)")
+	check(g.hud.shown_card().any(func(e): return g.hud._changed_row(e)), "  ...the rows it changes marked")
+	g.hud.tap(g.hud.slips()[0][1].get_center())
 	check(g.overlays.values().has(f) and g.mode == "map", "  one taken: on the scorecard, then the map", f)
 	g.bag.append("dagger")
 	g.mode = "equip"

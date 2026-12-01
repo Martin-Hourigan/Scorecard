@@ -132,6 +132,9 @@ func swap() -> void:
 ## A tap outside the tray and shelf: a box on the card, an enemy on the stage
 ## (on bare stage the view swaps), or the cup and so on.
 func _tap_outside(p: Vector2) -> void:
+	if game.mode == "reward":  # the finds lie over the stage
+		tap(p - Vector2(0, shift()))
+		return
 	if game.mode == "fight" and not game.L.get("sheet", false) and card_rect().has_point(p):
 		for r in rows():  # the card (sideways), where it is on screen
 			if r[1].has_point(p):
@@ -185,7 +188,7 @@ func _card_height() -> float:
 ## along the bottom, two across.
 func _card_depth() -> int:
 	var n := {"left": 0, "right": 0, "bottom": 0}
-	for e in game.card:
+	for e in shown_card():
 		n[e.get("side", "left")] += 1
 	return maxi(n.left, n.right) + ceili(n.bottom / 2.0)
 
@@ -214,7 +217,7 @@ func rows() -> Array:
 	var w := floorf((card.size.x - 6.0) / cols)
 	var down := {"left": 0, "right": 0}
 	var bottom := []
-	for e in game.card:
+	for e in shown_card():
 		if e.get("side", "left") == "bottom":
 			bottom.append(e)
 			continue
@@ -229,12 +232,52 @@ func rows() -> Array:
 
 ## The finds on offer: [find, rect], three slips across the tray.
 func slips() -> Array:
-	var tray: Rect2 = game.L.tray
-	var w := minf(50.0, floorf((tray.size.x - 12.0) / 3.0))
+	var area: Rect2 = game.L.get("reward_area", game.L.tray)
+	var w := minf(60.0, floorf((area.size.x - 12.0) / 3.0))
 	var out := []
 	for i in game.finds.size():
-		out.append([game.finds[i], Rect2(tray.get_center().x + (i - 1) * (w + 4) - w * 0.5, tray.position.y + 8, w, minf(96.0, tray.size.y - 16))])
+		var r := Rect2(roundf(area.get_center().x + (i - 1) * (w + 4) - w * 0.5), area.position.y + 6, w, minf(110.0, area.size.y - 12))
+		if game.finds[i] == game.reward_pick:
+			r.position.y -= 3  # picked: lifted
+		out.append([game.finds[i], r])
 	return out
+
+
+## The scorecard to show: with the find picked laid on it, or as it is.
+func shown_card() -> Array:
+	if not _previewing():
+		return game.card
+	var frame := Engine.get_process_frames()
+	if _pv_frame != frame or _pv_find != game.reward_pick:  # worked out once a frame
+		_pv_card = game.preview_card(game.reward_pick)
+		_pv_frame = frame
+		_pv_find = game.reward_pick
+	return _pv_card
+
+
+var _pv_card: Array = []
+var _pv_frame := -1
+var _pv_find := ""
+
+
+func _previewing() -> bool:
+	return game.mode == "reward" and game.reward_pick != ""
+
+
+func _shown_entry(id: String) -> Dictionary:
+	for e in shown_card():
+		if e.id == id:
+			return e
+	return {}
+
+
+## Whether a row on the shown card differs from the card as it is (a find
+## laid on it, to see what it changes).
+func _changed_row(e: Dictionary) -> bool:
+	if not _previewing():
+		return false
+	var was: Dictionary = game._entry(e.id)
+	return was.is_empty() or was.def != e.def or was.item != e.item or was.get("overlay", "") != e.get("overlay", "")
 
 
 func _mid() -> Vector2:
@@ -268,7 +311,7 @@ func tap(p: Vector2) -> void:
 		"reward":
 			for s in slips():
 				if s[1].has_point(p):
-					game.take(s[0])
+					game.pick_find(s[0])
 		"equip":
 			_tap_equip(p)
 		"map":
@@ -345,10 +388,7 @@ func _draw() -> void:
 		return
 	_draw_big_numbers()  # on the dice, wherever the view has them
 	_draw_you()  # each thing rides on the table where it lies
-	if game.mode == "reward":
-		_ride(game.L.tray.get_center().y)
-		_draw_finds()
-	elif game.mode == "over":
+	if game.mode == "over":
 		var c: Vector2 = game.L.tray.get_center()
 		_ride(c.y)
 		_paper(Rect2(c.x - 72, c.y - 30, 144, 60))
@@ -358,6 +398,10 @@ func _draw() -> void:
 		_text_mid(c.x, c.y + 18, "TAP", Pal.PENCIL)
 	draw_set_transform(Vector2.ZERO)
 	_draw_stage()
+	if game.mode == "reward":  # the finds over the stage (the enemies are gone)
+		_ride(game.L.get("reward_area", game.L.tray).get_center().y)
+		_draw_finds()
+		draw_set_transform(Vector2.ZERO)
 	_draw_card()  # held where it is, whichever way you look
 	_draw_anims()
 	if game.expanded >= 0 and game.alive(game.expanded):
@@ -387,7 +431,7 @@ func _draw_card() -> void:
 	var rolled: bool = game.rolled and game.table.state == "idle"
 	_draw_laid_cards()
 	for r in rows():
-		var e: Dictionary = game._entry(r[0])
+		var e: Dictionary = _shown_entry(r[0])
 		var rc: Rect2 = r[1]
 		var y := rc.position.y
 		if e.used:  # crossed out: greyed over, out of play until the card is fresh
@@ -438,6 +482,9 @@ func _draw_card() -> void:
 				draw_rect(Rect2(Vector2(rc.end.x - 15, y + 9), Vector2(1, 3)), Pal.PENCIL)
 		if game.selected == r[0]:  # ringed in pencil
 			draw_rect(rc.grow(-1), Pal.RED, false, 1.0)
+		if _changed_row(e):  # what the find picked would change: pulsing red
+			var a := 0.45 + 0.45 * sin(Time.get_ticks_msec() / 130.0)
+			draw_rect(rc.grow(1), Color(Pal.RED, a), false, 1.0)
 		if e.get("sealed", false):  # sealed for the turn: hatched over in red
 			draw_rect(rc.grow(-1), Color(HUD_SEAL, 0.12))
 			var x0 := int(rc.position.x) + 1
@@ -464,7 +511,7 @@ func _draw_laid_cards() -> void:
 	var all_rows := []
 	for r in rows():
 		all_rows.append(r[1])
-		var e: Dictionary = game._entry(r[0])
+		var e: Dictionary = _shown_entry(r[0])
 		if e.item != "":
 			if not by_item.has(e.item):
 				by_item[e.item] = []
@@ -472,7 +519,7 @@ func _draw_laid_cards() -> void:
 	for item in by_item:
 		_laid_card(by_item[item], Data.GEAR[item].color, Data.GEAR[item].name + ("+" if item in game.upgraded else ""), false, all_rows)
 	for r in rows():
-		var e: Dictionary = game._entry(r[0])
+		var e: Dictionary = _shown_entry(r[0])
 		if e.get("overlay", "") != "":
 			_laid_card([r[1]], Data.OVERLAYS[e.overlay].color, Data.OVERLAYS[e.overlay].name, true, all_rows)
 
@@ -949,6 +996,8 @@ func _draw_finds() -> void:
 	for s in slips():
 		var r: Rect2 = s[1]
 		_paper(r)
+		if s[0] == game.reward_pick:
+			draw_rect(r.grow(1), Pal.RED, false, 1.0)
 		var f: String = s[0]
 		var name: String = "A die" if f == "die" else _name_of(f)
 		var below := _text_wrap(r.get_center().x, r.position.y + 5, name.to_upper(), r.size.x - 4, Pal.INK)

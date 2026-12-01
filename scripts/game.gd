@@ -56,6 +56,7 @@ var _gamble_done := false  # the gambler's token: once a turn
 var hp := 0
 var max_hp := 0
 var finds: Array = []  # the three on offer after a fight
+var reward_pick := ""  # the find tapped once: shown laid on the scorecard (tapped again: taken)
 var gold := 0
 var places: Array = []  # the map (see run_map.gd)
 var overlays := {}  # overlay cards on your scorecard: row (or a special's own id) -> overlay
@@ -201,8 +202,7 @@ func _dev_args() -> void:
 					e.wrote = 0
 					card.append(e)
 			"--reward":  # after --fight: what a fight's win offers
-				mode = "reward"
-				finds = rewards(v if v in ["fight", "elite", "boss"] else "fight")
+				_offer(rewards(v if v in ["fight", "elite", "boss"] else "fight"))
 			"--event":  # an event stop: shrine, gambler, traveller, forge, cart, spring
 				new_run()
 				event = v
@@ -960,8 +960,7 @@ func _enemy_down() -> void:
 	got += randi_range(0, Data.GOLD.spread)
 	gold += got
 	_pop(-1, "+%d GOLD" % got, Pal.GOLD)
-	mode = "reward"
-	finds = rewards("boss" if boss else ("elite" if elite else "fight"))
+	_offer(rewards("boss" if boss else ("elite" if elite else "fight")))
 
 
 
@@ -996,6 +995,54 @@ func rewards(kind: String) -> Array:
 	return out.slice(0, 3)
 
 
+## Finds on offer: the scorecard drawn up (upright) and the view down, so
+## each can be tried on it.
+func _offer(list: Array) -> void:
+	finds = list
+	reward_pick = ""
+	mode = "reward"
+	sheet_to = 1.0
+	look_to = 0.0
+
+
+## The find tapped: once, it's laid on the scorecard to see; again, taken.
+func pick_find(find: String) -> void:
+	if mode != "reward" or not find in finds:
+		return
+	if reward_pick == find:
+		take(find)
+	else:
+		reward_pick = find
+
+
+## The scorecard as it would be with a find: an overlay card laid on, or a
+## piece of equipment held (in its slot); else as it is.
+func preview_card(find: String) -> Array:
+	var g := gear.duplicate()
+	var ov := overlays.duplicate()
+	if Data.OVERLAYS.has(find):
+		ov[_overlay_key(find)] = find
+	elif Data.GEAR.has(find):
+		match Data.GEAR[find].slot:
+			"weapon", "hand":
+				g.right = find
+			"shield":
+				g.left = find
+			"accessory":
+				g.accessory = find
+			"two":
+				g.right = find
+				g.left = ""
+	else:
+		return card
+	var out := Rules.card_for(g, upgraded, ov)
+	for e in out:
+		var was := _entry(e.id)
+		e.used = was.get("used", false)
+		e.wrote = was.get("wrote", 0)
+	return out
+
+
 ## The equipment the class can hold.
 func class_gear() -> Array:
 	var holds: Array = Data.CLASSES.fighter.holds
@@ -1018,6 +1065,8 @@ func take(find: String) -> void:
 	if mode != "reward" or not find in finds:
 		return
 	picked = ""
+	reward_pick = ""
+	sheet_to = 0.0
 	if find == "die":
 		extra_d6 += 1
 	elif Data.CHARMS.has(find):
@@ -1071,8 +1120,7 @@ func _do(list: Array) -> void:
 				if not can.is_empty():
 					upgraded.append(can.pick_random())
 			"overlay":
-				finds = rewards("fight")
-				mode = "reward"
+				_offer(rewards("fight"))
 			"fight":
 				_start_fight(Data.ACTS[act].fights[0].pick_random())
 			"chance":
