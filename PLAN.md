@@ -285,6 +285,15 @@ heavy dice on velvet")
   MY CALLS: every number, every group, who's in which act, the rage moves,
   heal to full between acts, the act names and wall colours, the pictures.
 
+- VIEW setting (menu, saved): LOOK UP (the tilt) or ALL IN VIEW (Martin:
+  "dice even smaller ... showing the enemies more on screen and removing the
+  looking up thing, make an option for that view"): no looking up; the
+  enemies' cards drawn along the top of the screen (back row peeking out
+  above the front), the tray shorter below; layout.gd's all_in_view layouts.
+  Dice another ~15% smaller (Polyhedra.SIZE 0.72), both views. Tapping an
+  enemy you can't pick (the back row behind a standing front) opens its card
+  big. MY CALLS: the card sizes, how far the back row peeks, the tray size.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

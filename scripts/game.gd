@@ -38,6 +38,7 @@ var hud_vp: SubViewport
 var stage  # the enemies' end of the table (3D)
 var L := {}  # the layout in use
 var rotation := "auto"  # the ROTATION setting
+var all_in_view := false  # the VIEW setting: the enemies along the top, no looking up (else LOOK UP)
 var follow_screen := true  # lay out to the screen's shape (tests turn it off)
 var mode := "menu"  # menu, map, fight, reward, equip, shop, over
 var won := false
@@ -111,7 +112,7 @@ func _ready() -> void:
 	if args.has("--smooth-dice"):  # dev: the dice textures smoothed, to compare
 		Die.FILTER = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_load_settings()
-	L = Layout.get_layout(_upright_now())
+	L = Layout.get_layout(_upright_now(), all_in_view)
 	get_tree().root.content_scale_size = L.size
 	table = TableScript.new()
 	add_child(table)
@@ -186,6 +187,12 @@ func _dev_args() -> void:
 				selected = v
 			"--expand":
 				expanded = int(v)
+			"--all-in-view":  # the VIEW setting's other way (for this run only)
+				all_in_view = true
+				set_layout(L.upright)
+				if not enemies.is_empty():
+					look = 0.0
+					look_to = 0.0
 			"--look":
 				look = float(v)
 				look_to = look
@@ -985,6 +992,9 @@ func _process(delta: float) -> void:
 	for e in enemies:
 		if e != null:
 			e.shake = maxf(0.0, e.shake - delta)
+	if all_in_view:  # nothing to look up to: it's all on screen
+		look = 0.0
+		look_to = 0.0
 	if not look_held:
 		look = move_toward(look, look_to, delta * SWAP_SPEED)
 	for a in anims:
@@ -1025,7 +1035,7 @@ func _upright_now() -> bool:
 
 
 func set_layout(upright: bool) -> void:
-	L = Layout.get_layout(upright)
+	L = Layout.get_layout(upright, all_in_view)
 	get_tree().root.content_scale_size = L.size
 	table.set_layout(L)
 	hud_vp.size = L.size
@@ -1037,8 +1047,22 @@ func set_layout(upright: bool) -> void:
 func next_rotation() -> void:
 	rotation = ROTATIONS[(ROTATIONS.find(rotation) + 1) % ROTATIONS.size()]
 	_apply_rotation()
+	_save_settings()
+
+
+## The VIEW button: LOOK UP (tilt up to the enemies) or ALL IN VIEW.
+func toggle_view() -> void:
+	all_in_view = not all_in_view
+	look = 0.0 if all_in_view else look
+	look_to = look
+	set_layout(L.upright)
+	_save_settings()
+
+
+func _save_settings() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("screen", "rotation", rotation)
+	cf.set_value("screen", "all_in_view", all_in_view)
 	cf.save(SETTINGS)
 
 
@@ -1046,6 +1070,7 @@ func _load_settings() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS) == OK:
 		rotation = str(cf.get_value("screen", "rotation", "auto"))
+		all_in_view = bool(cf.get_value("screen", "all_in_view", false))
 	if not rotation in ROTATIONS:
 		rotation = "auto"
 	_apply_rotation()

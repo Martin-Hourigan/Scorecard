@@ -37,6 +37,7 @@ func _run() -> void:
 	await _enemies()
 	await _moves()
 	await _acts()
+	await _all_in_view()
 	await _upright()
 	print("SPOT %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails else 0)
@@ -796,6 +797,26 @@ func _moves() -> void:
 	g.hit_enemy(1, 50)
 	check(g.enemies[1].raged and g.intent(1) == Data.ENEMIES.ogre.rage[0], "at half health the ogre rages: its moves change", str(g.intent(1)))
 	check(g.hud.stat_lines(g.enemies[1]).any(func(l): return l[0].begins_with("ATK 8X2")), "  its card shows its new blows", str(g.hud.stat_lines(g.enemies[1]).map(func(l): return l[0])))
+
+
+## ALL IN VIEW: the enemies along the top, no looking up.
+func _all_in_view() -> void:
+	g._start_fight([["rat", 0], ["bandit", 1], ["archer", 4]])
+	g.toggle_view()
+	await frames(3)
+	check(g.all_in_view and g.L.flat and g.look == 0.0 and not g.stage.visible, "VIEW: ALL IN VIEW: no looking up, the cards drawn along the top")
+	var r: Rect2 = g.hud.standee(1)
+	check(r.end.y <= g.L.stage_h and r.end.y <= g.L.tray.position.y, "  the enemies above the tray", str(r))
+	g.hud._input(_touch(r.get_center(), true))
+	g.hud._input(_touch(r.get_center(), false))
+	check(g.target == 1, "  tap a card: picked")
+	g.hud._input(_touch(Vector2(g.L.size.x - 4, 40), true))
+	g.hud._input(_touch(Vector2(g.L.size.x - 4, 40), false))
+	await frames(10)
+	check(g.look == 0.0, "  a tap on bare wall doesn't look up")
+	g.toggle_view()
+	await frames(2)
+	check(not g.all_in_view and not g.L.get("flat", false), "  back to LOOK UP")
 
 
 func _acts() -> void:

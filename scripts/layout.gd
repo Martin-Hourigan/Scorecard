@@ -18,7 +18,28 @@ extends RefCounted
 ## first row), dragged up to see the rest.
 
 
-static func get_layout(upright: bool) -> Dictionary:
+## ALL IN VIEW (the VIEW setting): no looking up - the enemies stand along
+## the top of the screen (stage_h px tall, across stage_x), the tray shorter
+## below them.
+static func get_layout(upright: bool, all_in_view := false) -> Dictionary:
+	if all_in_view and upright:
+		return {
+			"upright": true, "flat": true, "size": Vector2i(216, 384), "stage": 0, "strip": 0, "stage_h": 118,
+			"card": Rect2(6, 344, 204, 140), "card_cols": 2, "sheet": true, "peek": 34, "row_h": 17,
+			"you": Rect2(6, 122, 110, 22), "cup": Rect2(166, 120, 42, 42),
+			"charms": Vector2(10, 152), "charms_step": Vector2(10, 0), "charms_wrap": 14,
+			"tray": Rect2(6, 166, 204, 140), "shelf": Rect2(6, 310, 204, 28), "stage_x": Vector2(0, 216), "swap": Rect2(),
+			"end": Rect2(120, 122, 44, 22), "stage_base": 0,
+		}
+	if all_in_view:
+		return {
+			"upright": false, "flat": true, "size": Vector2i(384, 216), "stage": 0, "strip": 0, "stage_h": 106,
+			"card": Rect2(4, 4, 150, 208), "card_cols": 2, "row_h": 24,
+			"you": Rect2(326, 110, 54, 22), "cup": Rect2(331, 172, 42, 40),
+			"charms": Vector2(331, 140), "charms_step": Vector2(10, 0), "charms_wrap": 5,
+			"tray": Rect2(160, 110, 162, 76), "shelf": Rect2(160, 190, 162, 22), "stage_x": Vector2(158, 382), "swap": Rect2(),
+			"end": Rect2(326, 154, 54, 16), "stage_base": 0,
+		}
 	if upright:
 		return {
 			"upright": true, "size": Vector2i(216, 384), "stage": 170, "strip": 30,

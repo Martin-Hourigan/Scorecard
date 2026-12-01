@@ -56,6 +56,8 @@ func _ride(y: float) -> void:
 ## Where the strip of plates along the table's far edge is, on screen: above
 ## it, taps go to the enemies.
 func stage_bottom() -> float:
+	if game.L.get("flat", false):
+		return float(game.L.stage_h)
 	return float(game.L.strip) + shift_at(float(game.L.strip))
 
 
@@ -67,7 +69,7 @@ func _input(e: InputEvent) -> void:
 		if e.pressed:
 			if game.expanded >= 0:  # an enemy's card open: any tap closes it
 				game.expanded = -1
-			elif _on_table_view() and game.L.swap.grow(3).has_point(e.position):
+			elif _on_table_view() and game.L.swap.size.x > 0 and game.L.swap.grow(3).has_point(e.position):
 				swap()
 			elif _on_sheet(e.position):
 				_sheet_id = e.index
@@ -95,7 +97,7 @@ func _input(e: InputEvent) -> void:
 		game.look_to = 1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 0.0  # the mouse wheel swaps too
 		get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag and e.index == _look_id:
-		if _look_from.distance_to(e.position) > 4.0:
+		if _look_from.distance_to(e.position) > 4.0 and not game.all_in_view:
 			_look_moved = true
 			game.look_held = true
 		if _look_moved:
@@ -135,11 +137,11 @@ func _tap_outside(p: Vector2) -> void:
 		return
 	if p.y < stage_bottom():
 		var hit := enemy_at(p)
-		if hit >= 0 and hit == game.target and game.mode == "fight":
-			game.expanded = hit  # picked already: open its card up big
+		if hit >= 0 and (hit == game.target or not hit in game.reachable_enemies()) and game.mode == "fight":
+			game.expanded = hit  # picked already (or out of reach): open its card up big
 		elif hit >= 0:
 			game.pick_target(hit)
-		elif game.mode == "fight":
+		elif game.mode == "fight" and not game.all_in_view:
 			game.look_to = 0.0 if game.look_to > 0.5 else 1.0
 		return
 	if game.look > 0.05 and game.mode == "fight":  # looking up, the table tapped: look back down
@@ -225,7 +227,8 @@ func menu_buttons() -> Dictionary:
 	return {
 		"start": Rect2(m.x - 40, m.y + 4, 80, 18),
 		"rotation": Rect2(m.x - 46, m.y + 28, 92, 14),
-		"update": Rect2(m.x - 50, m.y + 52, 100, 14),
+		"view": Rect2(m.x - 56, m.y + 46, 112, 14),
+		"update": Rect2(m.x - 50, m.y + 66, 100, 14),
 	}
 
 
@@ -237,6 +240,8 @@ func tap(p: Vector2) -> void:
 				game.new_run()
 			elif mb.rotation.has_point(p):
 				game.next_rotation()
+			elif mb.view.has_point(p):
+				game.toggle_view()
 			elif mb.update.has_point(p):
 				game.update_tap()
 		"over":
@@ -330,7 +335,7 @@ func _draw() -> void:
 	_draw_anims()
 	if game.expanded >= 0 and game.alive(game.expanded):
 		_draw_expanded(game.expanded)
-	if game.mode == "fight":
+	if game.mode == "fight" and not game.all_in_view:
 		_draw_swap()
 	_draw_popups()
 
@@ -883,18 +888,20 @@ func _draw_equip() -> void:
 
 func _draw_menu() -> void:
 	var m := _mid()
-	var r := Rect2(m.x - 74, m.y - 72, 148, 156)
+	var r := Rect2(m.x - 74, m.y - 72, 148, 168)
 	_paper(r)
 	_text_mid(m.x, m.y - 56, "SCORECARD", Pal.INK, 2)
 	draw_rect(Rect2(m.x - 62, m.y - 42, 124, 1), Pal.INK)
 	_text_mid(m.x, m.y - 34, "ROLL. KEEP. FILL A BOX.", Pal.PENCIL)
-	_text_mid(m.x, m.y - 24, "CLIMB TO THE OGRE.", Pal.PENCIL)
+	_text_mid(m.x, m.y - 24, "CLIMB THREE ACTS.", Pal.PENCIL)
 	var mb := menu_buttons()
 	draw_rect(mb.start, Pal.PAPER_DARK)
 	draw_rect(mb.start, Pal.INK, false, 1.0)
 	_text_mid(mb.start.get_center().x, mb.start.position.y + 6, "NEW RUN", Pal.INK)
 	draw_rect(mb.rotation, Pal.INK, false, 1.0)
 	_text_mid(mb.rotation.get_center().x, mb.rotation.position.y + 4, "ROTATION: " + game.rotation.to_upper(), Pal.INK)
+	draw_rect(mb.view, Pal.INK, false, 1.0)
+	_text_mid(mb.view.get_center().x, mb.view.position.y + 4, "VIEW: " + ("ALL IN VIEW" if game.all_in_view else "LOOK UP"), Pal.INK)
 	_text_mid(mb.update.get_center().x, mb.update.position.y + 4, game.update_label(), Pal.PENCIL)
 	_text(Vector2(r.position.x + 4, r.end.y - 9), "V" + game.Update.current(), Pal.PENCIL)
 
@@ -1209,6 +1216,8 @@ func _col_x(i: int) -> float:
 
 ## An enemy's card (standing at the table's end), on screen.
 func standee(i: int) -> Rect2:
+	if game.L.get("flat", false):
+		return _flat_card(i)
 	if game.stage != null and game.stage.has_card(i):
 		return game.stage.card_rect(i)
 	return Rect2()
@@ -1217,7 +1226,51 @@ func standee(i: int) -> Rect2:
 ## The plates along the table's far edge show looking down (looking up, the
 ## cards say it all).
 func _plates_shown() -> bool:
-	return game.look < 0.5
+	return game.look < 0.5 and not game.L.get("flat", false)
+
+
+## ALL IN VIEW: an enemy's card along the top of the screen (the back row's
+## peek out above the front's).
+func _flat_card(i: int) -> Rect2:
+	var front := i < 3
+	var h: float = float(game.L.stage_h)
+	var size := Vector2(58, 70) if front else Vector2(48, 56)
+	if game.L.upright:
+		size = Vector2(62, 80) if front else Vector2(52, 64)
+	var foot: float = h - 4.0 if front else h - 38.0
+	return Rect2(roundf(_col_x(i) - size.x * 0.5), foot - size.y, size.x, size.y)
+
+
+## ALL IN VIEW: the wall the enemies stand against, the table's far edge,
+## and their cards (back row first).
+func _draw_flat_stage() -> void:
+	var w: float = game.L.size.x
+	var h: float = float(game.L.stage_h)
+	var wall: Color = Color(0.2, 0.15, 0.13) * Data.ACTS[game.act].wall * 1.6
+	draw_rect(Rect2(0, 0, w, h - 10), wall)
+	for k in range(4, int(h) - 10, 7):
+		draw_rect(Rect2(0, k, w, 1), wall.darkened(0.25))
+	draw_rect(Rect2(0, h - 10, w, 10), Color(0.3, 0.19, 0.12))
+	draw_rect(Rect2(0, h - 1, w, 1), Pal.SHADOW)
+	for i in [3, 4, 5, 0, 1, 2]:
+		if not game.alive(i):
+			continue
+		var e: Dictionary = game.enemies[i]
+		var r := _flat_card(i)
+		if e.shake > 0.0:
+			r.position.x += roundf(sin(e.shake * 60.0) * 2.0)
+		r.position.y += roundf(_lunge(i) * 6.0)
+		draw_rect(Rect2(r.position.x + r.size.x * 0.5 - 8, r.end.y - 2, 16, 4), Color(0.22, 0.14, 0.09))  # its holder
+		_enemy_card(r, e)
+		if i == game.target and game.mode == "fight":
+			draw_rect(r.grow(1), Pal.RED, false, 1.0)
+			var m := Vector2(r.end.x - 6, r.position.y - 2)
+			draw_rect(Rect2(m, Vector2(7, 7)), Pal.RED)
+			draw_rect(Rect2(m + Vector2(3, 1), Vector2(1, 5)), Pal.PAPER)
+			draw_rect(Rect2(m + Vector2(1, 3), Vector2(5, 1)), Pal.PAPER)
+		if i in will_hit():
+			var a := 0.45 + 0.45 * sin(Time.get_ticks_msec() / 110.0)
+			draw_rect(r.grow(3), Color(Pal.RED, a), false, 2.0)
 
 
 ## A plate along the strip, on screen: the back row's above the front's.
@@ -1240,6 +1293,9 @@ func enemy_at(p: Vector2) -> int:
 ## The stage itself is 3D (stage.gd); drawn here: the plates along the
 ## table's far edge, looking down.
 func _draw_stage() -> void:
+	if game.L.get("flat", false):
+		_draw_flat_stage()
+		return
 	if not _plates_shown():
 		return
 	for i in 6:

@@ -133,7 +133,7 @@ func _col_x(i: int) -> float:
 ## Each frame: the dead gone from their holders, blows (a lunge toward you,
 ## a shake when hit), the faces repainted.
 func update() -> void:
-	visible = game.hud._on_table_view()
+	visible = game.hud._on_table_view() and not game.all_in_view
 	for i in slots:
 		var s: Dictionary = slots[i]
 		var root: Node3D = s.root
