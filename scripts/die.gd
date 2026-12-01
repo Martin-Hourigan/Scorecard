@@ -141,7 +141,7 @@ func setup(p_sides: int, p_body := Color(0, 0, 0, 0)) -> void:
 			if sides >= 8 and (label == "6" or label == "9"):
 				label += "."
 			_add_cut(label, c, Basis(x, y, n), inr3 * NUMBER_SCALE[sides])
-		elif sides == 6:
+		elif sides == 6 or (sides == 2 and face_values[fi] > 0):  # pips (the coin's 1 and 2 too)
 			_paint_pips(img, origin + mid, face_values[fi], face_r / FACE_R)
 		elif face_values[fi] > 0:  # (a coin's rim: nothing)
 			var text := str(face_values[fi])

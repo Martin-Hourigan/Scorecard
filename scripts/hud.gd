@@ -1983,7 +1983,7 @@ func _draw_big_numbers() -> void:
 		return
 	for i in game.table.dice.size():
 		var d = game.table.dice[i]
-		if d.sides == 6:
+		if d.sides == 6 or d.sides == 2:  # pips read as they are
 			continue
 		var txt := str(game._value(i))
 		var body := _die_colour(d)
