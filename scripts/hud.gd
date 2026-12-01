@@ -1234,10 +1234,10 @@ func _plates_shown() -> bool:
 func _flat_card(i: int) -> Rect2:
 	var front := i < 3
 	var h: float = float(game.L.stage_h)
-	var size := Vector2(58, 70) if front else Vector2(48, 56)
+	var size := Vector2(56, 66) if front else Vector2(48, 56)
 	if game.L.upright:
-		size = Vector2(62, 80) if front else Vector2(52, 64)
-	var foot: float = h - 4.0 if front else h - 38.0
+		size = Vector2(62, 76) if front else Vector2(52, 62)
+	var foot: float = h - 3.0 if front else 8.0 + size.y
 	return Rect2(roundf(_col_x(i) - size.x * 0.5), foot - size.y, size.x, size.y)
 
 
@@ -1261,16 +1261,14 @@ func _draw_flat_stage() -> void:
 			r.position.x += roundf(sin(e.shake * 60.0) * 2.0)
 		r.position.y += roundf(_lunge(i) * 6.0)
 		draw_rect(Rect2(r.position.x + r.size.x * 0.5 - 8, r.end.y - 2, 16, 4), Color(0.22, 0.14, 0.09))  # its holder
-		_enemy_card(r, e)
+		_enemy_card(r, e, i)
 		if i == game.target and game.mode == "fight":
 			draw_rect(r.grow(1), Pal.RED, false, 1.0)
-			var m := Vector2(r.end.x - 6, r.position.y - 2)
-			draw_rect(Rect2(m, Vector2(7, 7)), Pal.RED)
-			draw_rect(Rect2(m + Vector2(3, 1), Vector2(1, 5)), Pal.PAPER)
-			draw_rect(Rect2(m + Vector2(1, 3), Vector2(5, 1)), Pal.PAPER)
 		if i in will_hit():
 			var a := 0.45 + 0.45 * sin(Time.get_ticks_msec() / 110.0)
 			draw_rect(r.grow(3), Color(Pal.RED, a), false, 2.0)
+		if game.mode == "fight":
+			_intent_badge(r, i)
 
 
 ## A plate along the strip, on screen: the back row's above the front's.
@@ -1296,6 +1294,10 @@ func _draw_stage() -> void:
 	if game.L.get("flat", false):
 		_draw_flat_stage()
 		return
+	if game.mode == "fight" and game.look > 0.3:  # the standing cards' tags
+		for i in [3, 4, 5, 0, 1, 2]:
+			if game.alive(i) and game.stage != null and game.stage.has_card(i):
+				_intent_badge(standee(i), i)
 	if not _plates_shown():
 		return
 	for i in 6:
@@ -1310,13 +1312,9 @@ func _draw_face() -> void:
 	if not game.alive(face_of):
 		return
 	var r := Rect2(Vector2.ZERO, size)
-	_enemy_card(r, game.enemies[face_of])
+	_enemy_card(r, game.enemies[face_of], face_of)
 	if face_of == game.target and game.mode == "fight":
 		draw_rect(r.grow(-1), Pal.RED, false, 2.0)
-		var m := Vector2(r.size.x - 13, 3)
-		draw_rect(Rect2(m, Vector2(10, 10)), Pal.RED)
-		draw_rect(Rect2(m + Vector2(4, 2), Vector2(2, 6)), Pal.PAPER)
-		draw_rect(Rect2(m + Vector2(2, 4), Vector2(6, 2)), Pal.PAPER)
 	if face_of in will_hit():
 		var a := 0.45 + 0.45 * sin(Time.get_ticks_msec() / 110.0)
 		draw_rect(r.grow(-4), Color(Pal.RED, a), false, 2.0)
@@ -1325,7 +1323,7 @@ func _draw_face() -> void:
 ## An enemy as a card, Magic style: a dark frame, its name along the top, a
 ## small picture box (the figure leans out over its top and sides), a line
 ## saying what it'll do next, and its health in a box in the bottom corner.
-func _enemy_card(r: Rect2, e: Dictionary) -> void:
+func _enemy_card(r: Rect2, e: Dictionary, i: int) -> void:
 	# u: texels per pixel of the 2D art (a standing card's face is painted
 	# finer: its name, what it'll do and its health at the art's pixel size,
 	# the rest at half that)
@@ -1336,9 +1334,8 @@ func _enemy_card(r: Rect2, e: Dictionary) -> void:
 	var inner := r.grow(-2 * u)
 	draw_rect(inner, Pal.PAPER)
 	var small: bool = r.size.x < 54.0
-	# the top bar: what it'll do next
+	# the top bar: its name (what it'll do next is a tag on the corner)
 	var bar := Rect2(inner.position + Vector2(u, u), Vector2(inner.size.x - 2 * u, 8 * u))
-	draw_rect(bar, Pal.PAPER_DARK)
 	# the picture box, and the figure leaning out of it
 	var art := Rect2(inner.position.x + 3 * u, bar.end.y + 6 * u, inner.size.x - 6 * u, r.size.y * (0.34 if small else 0.36))
 	draw_rect(art.grow(u), frame)
@@ -1349,21 +1346,17 @@ func _enemy_card(r: Rect2, e: Dictionary) -> void:
 	draw_set_transform(art.get_center() + Vector2(0, -art.size.y * 0.3), 0.0, Vector2(k, k))
 	_portrait(Rect2(-34, -26, 68, 52), e.kind)
 	draw_set_transform(Vector2.ZERO)
-	if game.mode == "fight" and e.hp > 0:  # kept readable over whatever leans into the bar
-		var mw := move_word(e, game.intent(game.enemies.find(e)))
-		var word: String = mw[0]
-		var col: Color = mw[1]
-		draw_rect(Rect2(bar.position + Vector2(u, u), Vector2(Pal.width(word, u) + 2 * u, 7 * u)), Pal.PAPER_DARK)
-		_text(bar.position + Vector2(2, 2) * u, word, col.darkened(0.2), u)
-	# the text box (covering what hangs off the picture's bottom): its name,
-	# then what it can do - all its blows and blocks, and anything special
+	draw_rect(Rect2(inner.position, Vector2(inner.size.x, bar.end.y - inner.position.y + 2 * u)), Pal.PAPER)  # the bar over what leans out
+	draw_rect(bar, Pal.PAPER_DARK)
+	_text(bar.position + Vector2(2, 2) * u, fit_name(e.def.name, (bar.size.x - 3 * u) / u), Pal.INK, u)
+	# the text box (covering what hangs off the picture's bottom): what it
+	# can do - all its blows and blocks, and anything special
 	var low := Rect2(inner.position.x, art.end.y + u, inner.size.x, inner.end.y - art.end.y - u)
 	draw_rect(low, Pal.PAPER)
 	draw_rect(Rect2(art.position.x - u, art.end.y, art.size.x + 2 * u, u), frame)
 	var w: float = low.size.x - 5 * u
-	_text(Vector2(low.position.x + 3 * u, low.position.y + 3 * u), fit_name(e.def.name, w / u), Pal.INK, u)
 	var lines := stat_lines(e)
-	var y0: float = low.position.y + 9 * u + 2
+	var y0: float = low.position.y + 3 * u
 	var room := int((r.end.y - 11 * u - 1 - y0) / 7.0)  # lines that fit above the health box
 	for li in mini(room, lines.size()):
 		var t: String = lines[li][0]
@@ -1381,6 +1374,11 @@ func _enemy_card(r: Rect2, e: Dictionary) -> void:
 	draw_rect(box, frame)
 	draw_rect(box.grow(-u), Pal.PAPER_DARK)
 	_text(box.position + Vector2(3, 3) * u, hp_text, Pal.RED.darkened(0.15), u)
+	if i >= 0 and i == game.target and game.mode == "fight":  # picked: a red "+" by its health (tap again to open it)
+		var m := Vector2(box.position.x - 9 * u, box.position.y + u)
+		draw_rect(Rect2(m, Vector2(7, 7) * u), Pal.RED)
+		draw_rect(Rect2(m + Vector2(3, 1) * u, Vector2(1, 5) * u), Pal.PAPER)
+		draw_rect(Rect2(m + Vector2(1, 3) * u, Vector2(5, 1) * u), Pal.PAPER)
 
 
 ## What an enemy does, as lines for its card: its blows (ATK 5 7), its
@@ -1472,6 +1470,51 @@ func _move_number(e: Dictionary, m: Array) -> String:
 		"summon", "flee":
 			return ""
 	return str(m[1])
+
+
+## What enemy i will do next, Slay the Spire style: a dark tag sticking out
+## of its card's top-right corner - a sign and how much. It bobs gently; a
+## blow on its way pulses red round the edge.
+func _intent_badge(r: Rect2, i: int) -> void:
+	var e: Dictionary = game.enemies[i]
+	var m: Array = game.intent(i)
+	var col: Color = move_word(e, m)[1].lightened(0.35)
+	var num := _move_number(e, m)
+	var w := 12 + (Pal.width(num) if num != "" else 0)
+	var bob := roundf(sin(Time.get_ticks_msec() / 320.0 + i * 1.7))
+	var b := Rect2(roundf(r.end.x - w + 4), roundf(r.position.y - 7 + bob), w, 11)
+	draw_rect(Rect2(b.position + Vector2(1, 1), b.size), Pal.SHADOW)
+	draw_rect(b, Color(0.12, 0.1, 0.09))
+	var edge := col
+	if m[0] == "attack":
+		edge = Color(Pal.RED, 0.55 + 0.45 * sin(Time.get_ticks_msec() / 150.0))
+	draw_rect(b, edge, false, 1.0)
+	_big_icon(b.position + Vector2(2, 2), m[0], col)
+	if num != "":
+		_text(b.position + Vector2(10, 3), num, Pal.PAPER)
+
+
+## 7x7 signs for the intent tags.
+const BIG_ICONS := {
+	"attack": [".....##", "....###", "...###.", "#.###..", ".###...", ".##....", "#.#...."],
+	"block": ["#######", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
+	"grow": ["...#...", "..###..", ".#####.", "#######", "..###..", "..###..", "..###.."],
+	"heal": ["..###..", "..###..", "#######", "#######", "#######", "..###..", "..###.."],
+	"poison": ["...#...", "..###..", "..###..", ".#####.", ".#####.", ".#####.", "..###.."],
+	"freeze": ["#..#..#", ".#.#.#.", "..###..", "#######", "..###..", ".#.#.#.", "#..#..#"],
+	"seal": ["##...##", "###.###", ".#####.", "..###..", ".#####.", "###.###", "##...##"],
+	"coin": ["..###..", ".#####.", "#######", "#######", "#######", ".#####.", "..###.."],
+	"summon": [".#####.", "#######", "#..#..#", "#######", ".#####.", ".#.#.#.", "......."],
+}
+
+
+func _big_icon(at: Vector2, kind: String, col: Color) -> void:
+	var key: String = {"shield": "block", "rally": "grow", "steal": "coin", "flee": "coin"}.get(kind, kind)
+	var rows: Array = BIG_ICONS.get(key, BIG_ICONS.grow)
+	for y in rows.size():
+		for x in rows[y].length():
+			if rows[y][x] == "#":
+				draw_rect(Rect2(at + Vector2(x, y), Vector2.ONE), col if key != "coin" else Pal.GOLD)
 
 
 ## A tiny sign of what a move does, for the plates.

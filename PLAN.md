@@ -294,6 +294,16 @@ heavy dice on velvet")
   enemy you can't pick (the back row behind a standing front) opens its card
   big. MY CALLS: the card sizes, how far the back row peeks, the tray size.
 
+- Intent, Slay the Spire style (Martin: not "clipping in front of the art,
+  like where the name used to be ... an attack symbol or defend symbol"): a
+  dark tag sticking out of each card's top-right corner - a 7x7 sign (blade,
+  shield, arrow up, cross, drop, snowflake, skull, X, coin) and the number;
+  it bobs, and a blow's tag pulses red round its edge. Both views. The card's
+  top bar is its name again (drawn over the picture), the text box just its
+  ATK/BLK/specials; the picked one's red "+" sits by its health.
+- ALL IN VIEW: tray shorter (landscape 60 px, upright 122), stage taller, the
+  back row's name, picture and tag all above the front row's tags.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

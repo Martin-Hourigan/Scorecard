@@ -27,6 +27,9 @@ func frames(n: int) -> void:
 
 func _run() -> void:
 	await frames(3)
+	if g.all_in_view:  # the tests start in the LOOK UP view, whatever was saved
+		g.all_in_view = false
+		g.set_layout(g.L.upright)
 	check(g.mode == "menu", "it opens on the menu")
 	_rules()
 	await _physics_roll()
