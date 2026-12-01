@@ -382,7 +382,8 @@ heavy dice on velvet")
   buttons hidden (and dead) while an enemy's card is open.
 
 - TWO BLOWS (Martin's rule): the two pairs added, halved, +3 on each half -
-  6 6 1 1: 14, 7 each, 10 and 10 - split them or both on one.
+  6 6 1 1: 14, 7 each, 10 and 10. After using it, tap an enemy for each
+  blow (the same one twice: 20 on it); one enemy left: both land on it.
 - TIPS (Martin asked for them): tap a scorecard row (before rolling; or the
   row picked after) - a note says in words what it does (needs, hits for /
   blocks / heals how much, sweeps the front row, pierces, two blows, also,

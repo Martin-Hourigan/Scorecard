@@ -2308,7 +2308,7 @@ func _options_input(e: InputEvent) -> bool:
 ## Two blows: the second, waiting - a tag (a blade and how much) just under
 ## the enemies, bobbing; their cards pulse (will_hit).
 func _draw_pending_blow() -> void:
-	var num := str(game.pending_blow)
+	var num := str(game.pending_blow) + (" X%d" % game.blows_left if game.blows_left > 1 else "")
 	var w := 14 + Pal.width(num, 2)
 	var y: float = (stage_bottom() if game.L.get("flat", false) else game.L.tray.position.y) - 16.0
 	var bob := roundf(sin(Time.get_ticks_msec() / 200.0) * 1.5)
@@ -2354,8 +2354,8 @@ func row_tip(e: Dictionary) -> Array:
 			if d.get("split", false):
 				out.append(["TWO BLOWS: THE DICE ADDED", Pal.RED.darkened(0.2)])
 				out.append(["HALVED +%d EACH." % int(d.add), Pal.RED.darkened(0.2)])
-				out.append(["TAP WHO THE SECOND HITS:", Pal.RED.darkened(0.2)])
-				out.append(["ANOTHER OR THE SAME ONE.", Pal.RED.darkened(0.2)])
+				out.append(["TAP WHO EACH HITS: TWO", Pal.RED.darkened(0.2)])
+				out.append(["ENEMIES OR ONE TWICE.", Pal.RED.darkened(0.2)])
 			else:
 				out.append(["HITS FOR " + how, Pal.RED.darkened(0.2)])
 			match d.get("target", "one"):

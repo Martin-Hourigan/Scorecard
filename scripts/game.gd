@@ -87,7 +87,8 @@ const ANIM_TIME := 0.3
 const SWAP_SPEED := 6.0  # the view swaps in 1/this s
 var block := 0
 var tip := ""  # what's being explained: "row:<id>", "charm:<id>", "you" (a tap shows it, the next tap clears it)
-var pending_blow := 0  # two blows: the second, waiting for you to pick who it lands on
+var pending_blow := 0  # two blows: how hard each is, waiting for you to tap who they land on
+var blows_left := 0  # ...and how many are still to land
 var poison := 0  # you lose this at the start of your turn (then 1 less)
 var freeze_next := 0  # dice to start your next turn stuck on 1
 var steal_next := 0  # rolls taken from your next turn
@@ -745,14 +746,13 @@ func use_box(id: String) -> void:
 		match e.def.effect:
 			"damage":
 				var split: Array = Rules.blows(e.def, dice_values(), d20()) if e.def.get("split", false) else [n]
-				for t in targets_for(e.def):
-					hit_enemy(t, split[0])
-				if split.size() > 1:  # the second blow: the same one, or another (you pick)
-					if e.def.get("target", "one") != "one" or reachable_enemies().size() <= 1:
+				if split.size() > 1 and e.def.get("target", "one") == "one" and reachable_enemies().size() > 1:
+					pending_blow = split[0]  # two blows: tap who each lands on (the same one twice, or two)
+					blows_left = split.size()
+				else:
+					for b in split:
 						for t in targets_for(e.def):
-							hit_enemy(t, split[1])
-					else:
-						pending_blow = split[1]
+							hit_enemy(t, b)
 				if mode != "fight":  # thorns: you fell
 					return
 			"block":
@@ -792,9 +792,14 @@ func land_blow(i: int) -> void:
 		_auto_target()
 		i = target
 	var n := pending_blow
-	pending_blow = 0
+	blows_left -= 1
+	if blows_left <= 0:
+		pending_blow = 0
 	if i >= 0:
 		hit_enemy(i, n)
+	if blows_left > 0 and reachable_enemies().size() <= 1:  # only one left standing: the rest land on it
+		land_blow(target)
+		return
 	if mode == "fight":
 		_after_box()
 
@@ -803,6 +808,7 @@ func land_blow(i: int) -> void:
 func _after_box() -> void:
 	if not any_alive():
 		pending_blow = 0
+		blows_left = 0
 		_enemy_down()
 		return
 	_auto_target()

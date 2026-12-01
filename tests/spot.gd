@@ -643,9 +643,10 @@ func _enemies() -> void:
 	g.roll()
 	g.tap_box("two_pair")
 	g.tap_box("two_pair")
-	check(g.enemies[0].hp == 50 - 10 and g.pending_blow == 10 and not g.can_end_turn(), "two blows: the first (14 halved +3: 10) on the picked rat, the second waits", "%d %d" % [g.enemies[0].hp, g.pending_blow])
+	check(g.pending_blow == 10 and g.blows_left == 2 and not g.can_end_turn(), "two blows (14 halved +3: 10 each): both wait for a tap each", "%d %d" % [g.pending_blow, g.blows_left])
+	g.land_blow(0)
 	g.land_blow(2)
-	check(g.enemies[2].hp == 50 - 10 and g.pending_blow == 0, "  ...and lands on the other rat")
+	check(g.enemies[0].hp == 40 and g.enemies[2].hp == 40 and g.pending_blow == 0, "  one rat tapped, then the other: 10 each")
 	for e in g.enemies:
 		if e != null:
 			e.move = 0
