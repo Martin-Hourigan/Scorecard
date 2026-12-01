@@ -58,6 +58,11 @@ var max_hp := 0
 var finds: Array = []  # the three on offer after a fight
 var gold := 0
 var places: Array = []  # the map (see run_map.gd)
+var overlays := {}  # overlay cards on your scorecard: row (or a special's own id) -> overlay
+var map_lines: Array = []  # lines drawn on this act's map: PackedVector2Arrays, 0-1 across the map sheet
+var map_peek := false  # the map open over whatever you're doing (looking, not travelling)
+var event := ""  # the event stop you're at
+var seen_events: Array = []  # this act's (an event doesn't come round twice in an act)
 var act := 0  # which act (Data.ACTS) you're in
 var boss_pick := 0  # which of the act's two bosses waits at the top
 var next_act := false  # the act's boss beaten: after its finds, the next act
@@ -187,6 +192,24 @@ func _dev_args() -> void:
 				selected = v
 			"--expand":
 				expanded = int(v)
+			"--overlays":  # a,b,c laid on the card (after --fight etc.: the card dealt again)
+				for o in v.split(","):
+					lay(o)
+				card.clear()
+				for e in Rules.card_for(gear, upgraded, overlays):
+					e.used = false
+					e.wrote = 0
+					card.append(e)
+			"--reward":  # after --fight: what a fight's win offers
+				mode = "reward"
+				finds = rewards(v if v in ["fight", "elite", "boss"] else "fight")
+			"--event":  # an event stop: shrine, gambler, traveller, forge, cart, spring
+				new_run()
+				event = v
+				mode = "event"
+			"--peek":  # the map open over whatever
+				map_peek = true
+				map_lines = [PackedVector2Array([Vector2(0.2, 0.9), Vector2(0.25, 0.7), Vector2(0.4, 0.55), Vector2(0.42, 0.35), Vector2(0.5, 0.2)])]
 			"--sheet":  # upright: the scorecard drawn up
 				sheet = 1.0
 				sheet_to = 1.0
@@ -235,6 +258,7 @@ func new_run() -> void:
 	upgraded = []
 	extra_d6 = 0
 	picked = ""
+	overlays = {}
 	max_hp = Data.PLAYER.hp
 	hp = max_hp
 	gold = 0
@@ -246,6 +270,8 @@ func new_run() -> void:
 func _start_act(n: int) -> void:
 	act = n
 	next_act = false
+	map_lines = []
+	seen_events = []
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	places = RunMap.make(rng)
@@ -304,6 +330,13 @@ func travel(i: int) -> void:
 			_open_shop()
 		"rest":
 			mode = "rest"  # rest, or upgrade something
+		"event":
+			var left: Array = Data.EVENTS.keys().filter(func(k): return not k in seen_events)
+			if left.is_empty():
+				left = Data.EVENTS.keys()
+			event = left.pick_random()
+			seen_events.append(event)
+			mode = "event"
 
 
 # ── A rest stop: rest (heal) or upgrade an item ────────────────────────────────
@@ -340,11 +373,15 @@ func upgrade(item_name: String) -> bool:
 
 func _open_shop() -> void:
 	var owned: Array = bag + gear.values()
-	var items: Array = Data.GEAR.keys().filter(func(g): return not owned.has(g))
+	var items: Array = class_gear().filter(func(g): return not owned.has(g))
 	items.shuffle()
 	shop.clear()
-	for g in items.slice(0, 3):
+	for g in items.slice(0, 2):
 		shop.append([g, Data.PRICES.item, false])
+	var ovs: Array = Data.OVERLAYS.keys().filter(func(o): return overlays.get(_overlay_key(o), "") != o)
+	ovs.shuffle()
+	for o in ovs.slice(0, 2):
+		shop.append([o, Data.PRICES.overlay, false])
 	var new_charms: Array = Data.CHARMS.keys().filter(func(c): return not charms.has(c))
 	new_charms.shuffle()
 	for c in new_charms.slice(0, 2):
@@ -375,6 +412,8 @@ func buy(k: int) -> bool:
 			elif Data.CHARMS.has(s[0]):
 				charms.append(s[0])
 				_kick(s[0])
+			elif Data.OVERLAYS.has(s[0]):
+				lay(s[0])
 			else:
 				bag.append(s[0])
 	s[2] = s[0] != "mend"  # mends can be bought again
@@ -405,7 +444,7 @@ func _start_fight(group: Array) -> void:
 	target = -1
 	_auto_target()
 	card.clear()
-	for e in Rules.card_for(gear, upgraded):
+	for e in Rules.card_for(gear, upgraded, overlays):
 		e.used = false
 		e.wrote = 0
 		card.append(e)
@@ -696,6 +735,20 @@ func use_box(id: String) -> void:
 				_pop(-1, "+%d" % n, Color(0.55, 0.7, 0.85))
 			"heal":
 				_heal(n)
+		for k in e.def.get("also", {}):  # what else it does
+			var m: int = int(e.def.also[k])
+			match k:
+				"block":
+					block += m
+					_pop(-1, "+%d" % m, Color(0.55, 0.7, 0.85))
+				"heal":
+					_heal(m)
+				"damage":
+					_auto_target()
+					if target >= 0:
+						hit_enemy(target, m)
+		if mode != "fight":
+			return
 		_passives(used)
 	spent.append_array(dice)
 	table.spend(dice)
@@ -902,38 +955,128 @@ func _enemy_down() -> void:
 		won = true
 		return
 	next_act = boss
-	var elite := place_kind() == "elite" or boss
+	var elite := place_kind() == "elite"
 	var got: int = Data.GOLD.elite if elite else Data.GOLD.fight
 	got += randi_range(0, Data.GOLD.spread)
 	gold += got
 	_pop(-1, "+%d GOLD" % got, Pal.GOLD)
-	if elite:  # an elite always gives a charm
-		var new_charms: Array = Data.CHARMS.keys().filter(func(c): return not charms.has(c))
-		if not new_charms.is_empty():
-			var c: String = new_charms.pick_random()
-			charms.append(c)
-			_kick(c)
 	mode = "reward"
+	finds = rewards("boss" if boss else ("elite" if elite else "fight"))
+
+
+
+## What's on offer after a fight (three): a fight's, overlay cards; an
+## elite's, two charms and an overlay (now and then a weapon or shield
+## instead); a boss's, a piece of equipment, a die and a charm.
+func rewards(kind: String) -> Array:
 	var owned: Array = bag + gear.values() + charms
-	var pool: Array = Data.FINDS.filter(func(f): return (f == "die" and not elite) or (f != "die" and not owned.has(f) and not (elite and Data.CHARMS.has(f))))
-	pool.shuffle()
-	finds = pool.slice(0, 3)
+	var new_charms: Array = Data.CHARMS.keys().filter(func(c): return not charms.has(c))
+	new_charms.shuffle()
+	var gear_left: Array = class_gear().filter(func(g): return not owned.has(g))
+	gear_left.shuffle()
+	var ovs: Array = Data.OVERLAYS.keys().filter(func(o): return overlays.get(_overlay_key(o), "") != o)
+	ovs.shuffle()
+	var out := []
+	match kind:
+		"boss":
+			out.append_array(gear_left.slice(0, 1))
+			out.append("die")
+			out.append_array(new_charms.slice(0, 1))
+		"elite":
+			out.append_array(new_charms.slice(0, 2))
+			var arms: Array = gear_left.filter(func(g): return Data.GEAR[g].slot != "accessory")
+			if not arms.is_empty() and randf() < Data.ELITE_WEAPON:
+				out.append(arms[0])
+		_:
+			pass
+	for o in ovs:  # topped up with overlay cards
+		if out.size() >= 3:
+			break
+		out.append(o)
+	return out.slice(0, 3)
 
 
-## A find taken: equipment into the bag or a die for the run; then the equip
-## screen.
+## The equipment the class can hold.
+func class_gear() -> Array:
+	var holds: Array = Data.CLASSES.fighter.holds
+	return Data.GEAR.keys().filter(func(g): return Data.GEAR[g].slot in holds)
+
+
+## Where an overlay card goes: its row, or (a special row) its own place.
+func _overlay_key(o: String) -> String:
+	return o if Data.OVERLAYS[o].has("adds") else Data.OVERLAYS[o].row
+
+
+## An overlay card laid on the scorecard (over whatever was on its row).
+func lay(o: String) -> void:
+	overlays[_overlay_key(o)] = o
+
+
+## A find taken: equipment into the bag (then the equip screen), a die for
+## the run, a charm, an overlay card onto the scorecard; then the map.
 func take(find: String) -> void:
 	if mode != "reward" or not find in finds:
 		return
+	picked = ""
 	if find == "die":
 		extra_d6 += 1
 	elif Data.CHARMS.has(find):
 		charms.append(find)
 		_kick(find)
+	elif Data.OVERLAYS.has(find):
+		lay(find)
 	else:
 		bag.append(find)
-	picked = ""
+		mode = "equip"
+		return
 	mode = "equip"
+	done_equipping()
+
+
+# ── An event stop ──────────────────────────────────────────────────────────────
+
+func can_choose(k: int) -> bool:
+	var ch: Array = Data.EVENTS[event].choices
+	return mode == "event" and k >= 0 and k < ch.size() and gold >= int(ch[k].get("need_gold", 0))
+
+
+## A choice made at an event: what it does, then the map (or a fight, or
+## overlay cards to pick from).
+func choose(k: int) -> void:
+	if not can_choose(k):
+		return
+	mode = "map"
+	_do(Data.EVENTS[event].choices[k].do)
+
+
+func _do(list: Array) -> void:
+	for d in list:
+		match d[0]:
+			"gold":
+				gold = maxi(0, gold + int(d[1]))
+			"hp":
+				if d[1] > 0:
+					_heal(int(d[1]))
+				else:
+					hp = maxi(1, hp + int(d[1]))
+			"max_hp":
+				max_hp += int(d[1])
+				hp += int(d[1])
+			"charm":
+				var new_charms: Array = Data.CHARMS.keys().filter(func(c): return not charms.has(c))
+				if not new_charms.is_empty():
+					charms.append(new_charms.pick_random())
+			"upgrade":
+				var can: Array = upgradable()
+				if not can.is_empty():
+					upgraded.append(can.pick_random())
+			"overlay":
+				finds = rewards("fight")
+				mode = "reward"
+			"fight":
+				_start_fight(Data.ACTS[act].fights[0].pick_random())
+			"chance":
+				_do(d[2] if randf() < float(d[1]) else d[3])
 
 
 ## The equip screen done: back to the map.
@@ -953,7 +1096,7 @@ func equip(item: String, slot: String) -> bool:
 	if not bag.has(item):
 		return false
 	var it: Dictionary = Data.GEAR[item]
-	if (it.slot == "accessory") != (slot == "accessory"):
+	if not fits(item, slot):
 		return false
 	bag.erase(item)
 	match it.slot:
@@ -961,7 +1104,7 @@ func equip(item: String, slot: String) -> bool:
 			for s in ["left", "right"]:
 				unequip(s)
 			gear.right = item
-		"hand":
+		"hand", "weapon", "shield":
 			if gear.right != "" and Data.GEAR[gear.right].slot == "two":
 				unequip("right")
 			unequip(slot)
@@ -970,6 +1113,21 @@ func equip(item: String, slot: String) -> bool:
 			unequip("accessory")
 			gear.accessory = item
 	return true
+
+
+## Whether an item goes in a slot: a weapon the right hand, a shield the
+## left, an accessory its own; a hand item either hand.
+func fits(item: String, slot: String) -> bool:
+	match Data.GEAR[item].slot:
+		"weapon":
+			return slot == "right"
+		"shield":
+			return slot == "left"
+		"accessory":
+			return slot == "accessory"
+		"two":
+			return slot != "accessory"
+	return slot != "accessory"
 
 
 ## Take what's in a slot back into the bag (a two-handed item, from either hand).
@@ -1059,6 +1217,7 @@ func toggle_view() -> void:
 	look = 0.0 if all_in_view else look
 	look_to = look
 	set_layout(L.upright)
+	stage.update()  # the standing cards gone (or back) at once
 	_save_settings()
 
 

@@ -64,6 +64,8 @@ func stage_bottom() -> float:
 func _input(e: InputEvent) -> void:
 	if face_of >= 0:
 		return
+	if _map_input(e):
+		return
 	if e is InputEventScreenTouch:
 		var local: Vector2 = e.position - Vector2(0, shift())
 		if e.pressed:
@@ -176,8 +178,16 @@ func _sheet_travel() -> float:
 
 
 func _card_height() -> float:
-	var per := ceili(game.card.size() / float(game.L.card_cols))
-	return 18.0 + per * float(game.L.get("row_h", 17)) + 4.0
+	return 18.0 + _card_depth() * float(game.L.get("row_h", 17)) + 4.0
+
+
+## How many rows deep the card is: its longer column, then the special rows
+## along the bottom, two across.
+func _card_depth() -> int:
+	var n := {"left": 0, "right": 0, "bottom": 0}
+	for e in game.card:
+		n[e.get("side", "left")] += 1
+	return maxi(n.left, n.right) + ceili(n.bottom / 2.0)
 
 
 ## Where the scorecard is now: fixed sideways; upright, as far up as it's drawn.
@@ -197,14 +207,23 @@ func rows() -> Array:
 	var card := card_rect()
 	var cols: int = game.L.card_cols
 	var out := []
-	var n: int = game.card.size()
-	var per := ceili(n / float(cols))
+	var per := _card_depth()
 	var h: float = game.L.get("row_h", minf(20.0, floorf((card.size.y - 18.0) / maxf(1.0, per))))
+	if not game.L.get("sheet", false):  # fixed in place: rows no taller than fit
+		h = minf(h, floorf((card.size.y - 20.0) / maxf(1.0, per)))
 	var w := floorf((card.size.x - 6.0) / cols)
-	for i in n:
-		var col := i % cols
-		var row := i / cols
-		out.append([game.card[i].id, Rect2(card.position.x + 3 + col * w, card.position.y + 16 + row * h, w - (2 if cols > 1 else 0), h)])
+	var down := {"left": 0, "right": 0}
+	var bottom := []
+	for e in game.card:
+		if e.get("side", "left") == "bottom":
+			bottom.append(e)
+			continue
+		var col := 0 if e.get("side", "left") == "left" else 1
+		out.append([e.id, Rect2(card.position.x + 3 + col * w, card.position.y + 16 + down[e.side if e.has("side") else "left"] * h, w - 2, h)])
+		down[e.side if e.has("side") else "left"] += 1
+	var below: int = maxi(down.left, down.right)
+	for k in bottom.size():  # the special rows: along the bottom, two across
+		out.append([bottom[k].id, Rect2(card.position.x + 3 + (k % 2) * w, card.position.y + 16 + (below + k / 2) * h, w - 2, h)])
 	return out
 
 
@@ -258,6 +277,12 @@ func tap(p: Vector2) -> void:
 			_tap_shop(p)
 		"rest":
 			_tap_rest(p)
+		"event":
+			var er := event_rects()
+			for k in er.choices.size():
+				if er.choices[k].has_point(p):
+					game.choose(k)
+					return
 		"fight":
 			if game.L.end.grow(2).has_point(p):
 				if game.can_refresh():
@@ -301,13 +326,15 @@ func _draw() -> void:
 	if game.mode == "menu":
 		_draw_menu()
 		return
-	if game.mode in ["map", "shop", "rest"] or game.enemies.is_empty():
+	if game.mode in ["map", "shop", "rest", "event"] or game.enemies.is_empty():
 		if game.mode == "map":
 			_draw_map()
 		elif game.mode == "shop":
 			_draw_shop()
 		elif game.mode == "rest":
 			_draw_rest()
+		elif game.mode == "event":
+			_draw_event()
 		elif game.mode == "equip":
 			_draw_equip()
 		_draw_popups()
@@ -338,6 +365,9 @@ func _draw() -> void:
 	if game.mode == "fight" and not game.all_in_view:
 		_draw_swap()
 	_draw_popups()
+	_draw_map_button()
+	if game.map_peek:
+		_draw_map_peek()
 
 
 func _draw_popups() -> void:
@@ -359,6 +389,12 @@ func _draw_card() -> void:
 		var e: Dictionary = game._entry(r[0])
 		var rc: Rect2 = r[1]
 		var y := rc.position.y
+		if e.get("overlay", "") != "":  # an overlay card laid on it: a tinted sticker, a folded corner
+			var oc: Color = Data.OVERLAYS[e.overlay].color
+			draw_rect(Rect2(rc.position + Vector2(0, 1), rc.size - Vector2(0, 2)), oc.lerp(Pal.PAPER, 0.78))
+			draw_rect(Rect2(rc.position + Vector2(0, 1), rc.size - Vector2(0, 2)), oc.darkened(0.1), false, 1.0)
+			for k in 4:
+				draw_rect(Rect2(rc.end.x - 4 + k, rc.position.y + 1, 4 - k, 1), oc.darkened(0.3))
 		if e.used:  # crossed out: greyed over, out of play until the card is fresh
 			draw_rect(rc.grow(-1), Color(Pal.PAPER_DARK, 0.75))
 		var name_col := Pal.INK if not e.used else Pal.PENCIL
@@ -368,7 +404,7 @@ func _draw_card() -> void:
 		_text(Vector2(rc.position.x + 2, y + 2), e.def.name, name_col)
 		var use: Array = game.box_dice(e) if rolled else []
 		if use.is_empty():
-			_text(Vector2(rc.position.x + 2, y + 8), Data.NEED_TEXT[e.def.need], Pal.PENCIL)
+			_text(Vector2(rc.position.x + 2, y + 8), Data.need_text(e.def.need), Pal.PENCIL)
 		else:  # the dice it would use, small; more than fit: "+n" for the rest
 			var x := rc.position.x + 2
 			var stop := rc.end.x - (20.0 if e.def.get("target", "one") != "one" else 13.0)  # clear of the icons
@@ -391,6 +427,10 @@ func _draw_card() -> void:
 			var n: int = game.preview(e)
 			_text_right(right, str(n) if n >= 0 else "-", Pal.RED if n >= 0 else Pal.PENCIL)
 		_effect_icon(Vector2(rc.end.x - 10, y + 8), e.def.effect, Pal.PENCIL)
+		var also_x := rc.end.x - 17 - (7 if e.def.get("target", "one") != "one" else 0)
+		for k in e.def.get("also", {}):  # and what else it does, smaller sign beside
+			_effect_icon(Vector2(also_x, y + 8), k, Pal.PENCIL.lightened(0.2))
+			also_x -= 7
 		match e.def.get("target", "one"):  # hits a row: three dots; goes through: an arrow
 			"front":
 				for k in 3:
@@ -697,6 +737,8 @@ func _ink_of(item: String) -> Color:
 
 ## What an item does, as lines: [text, colour]. short: for a narrow slip.
 func item_lines(item: String, plus := false) -> Array:
+	if Data.OVERLAYS.has(item):
+		return overlay_lines(item)
 	if Data.CHARMS.has(item):
 		var lines := [["CHARM", Pal.PENCIL]]
 		for l in Data.CHARMS[item].lines:
@@ -705,10 +747,10 @@ func item_lines(item: String, plus := false) -> Array:
 	var up: Array = game.upgraded + ([item] if plus else [])
 	var it: Dictionary = Rules.item(item, up)
 	var out := []
-	out.append([{"hand": "ONE HAND", "two": "TWO HANDS", "accessory": "ACCESSORY"}[it.slot], Pal.PENCIL])
+	out.append([{"hand": "ONE HAND", "two": "TWO HANDS", "accessory": "ACCESSORY", "weapon": "WEAPON", "shield": "SHIELD"}[it.slot], Pal.PENCIL])
 	for need in it.get("rows", {}):
 		var r: Dictionary = Data.STANDARD[need].duplicate()
-		out.append([Data.NEED_TEXT[need], Pal.PENCIL])
+		out.append([Data.need_text(need), Pal.PENCIL])
 		if it.rows[need].has("enhance"):  # makes the fighter's row stronger
 			var en: Dictionary = it.rows[need].enhance
 			var more := ("+%d" % en.add) if en.has("add") else ("+X%s" % en.mult)
@@ -717,18 +759,56 @@ func item_lines(item: String, plus := false) -> Array:
 			r.merge(it.rows[need], true)
 			out.append(["  " + r.name.to_upper(), _ink_of(item)])
 			out.append(["   " + _how_much(r) + (" " + Data.TARGET_TEXT[r.target] if Data.TARGET_TEXT.has(r.get("target", "")) else ""), _ink_of(item)])
+			for k in r.get("also", {}):
+				out.append(["   +%s %d" % [_also_word(k), r.also[k]], _ink_of(item)])
 	if it.has("dice"):
 		out.append(["A D%d IS A D%d" % it.dice, _ink_of(item)])
 	if it.has("add_die"):
 		out.append(["+ A D%d" % it.add_die, _ink_of(item)])
 	for id in it.get("adds", []):
-		out.append([Data.NEED_TEXT[it.get("adds_plus", {}).get(id, {}).get("need", Data.EXTRA[id].need)], Pal.PENCIL])
+		out.append([Data.need_text(it.get("adds_plus", {}).get(id, {}).get("need", Data.EXTRA[id].need)), Pal.PENCIL])
 		out.append(["  + " + Data.EXTRA[id].name.to_upper(), _ink_of(item)])
 	if it.has("rolls"):
 		out.append(["+%d ROLL" % it.rolls, _ink_of(item)])
 	for l in it.get("lines", []):
 		out.append([l, _ink_of(item)])
 	return out
+
+
+## An overlay card, described: the row it goes on (or NEW ROW and its
+## numbers), what it changes.
+func overlay_lines(o: String) -> Array:
+	var ov: Dictionary = Data.OVERLAYS[o]
+	var ink: Color = ov.color.darkened(0.45)
+	var out := []
+	if ov.has("adds"):
+		var r: Dictionary = ov.adds
+		out.append(["NEW ROW", Pal.PENCIL])
+		out.append([Data.need_text(r.need), ink])
+		out.append([_how_much(r) + " " + {"damage": "HIT", "block": "BLOCK", "heal": "HEAL"}[r.effect], ink])
+		if Data.TARGET_TEXT.has(r.get("target", "")):
+			out.append([Data.TARGET_TEXT[r.target], ink])
+		for k in r.get("also", {}):
+			out.append(["+%s %d" % [_also_word(k), r.also[k]], ink])
+		return out
+	out.append([Data.need_text(ov.row), Pal.PENCIL])
+	var now: Array = game.card.filter(func(x): return x.id == ov.row)  # the row as what you hold makes it
+	out.append([(now[0].def.name if not now.is_empty() else Data.STANDARD[ov.row].name).to_upper(), Pal.PENCIL])
+	if int(ov.get("add", 0)) != 0:
+		out.append(["+%d" % ov.add, ink])
+	if float(ov.get("mult", 0.0)) != 0.0:
+		out.append(["+X%s" % ov.mult, ink])
+	if ov.has("target"):
+		out.append([Data.TARGET_TEXT[ov.target], ink])
+	for k in ov.get("also", {}):
+		out.append(["+%s %d" % [_also_word(k), ov.also[k]], ink])
+	if game.overlays.has(ov.row) and game.overlays[ov.row] != o:
+		out.append(["(REPLACES " + Data.OVERLAYS[game.overlays[ov.row]].name.to_upper() + ")", Pal.PENCIL])
+	return out
+
+
+func _also_word(k: String) -> String:
+	return {"block": "BLOCK", "heal": "HEAL", "damage": "HIT"}.get(k, k.to_upper())
 
 
 ## How much a row does, short: "+3" (the dice plus 3), "X2", "X1.5", or a
@@ -746,12 +826,16 @@ func _how_much(r: Dictionary) -> String:
 
 ## Something's colour: a piece of equipment's or a charm's.
 func _color_of(what: String) -> Color:
+	if Data.OVERLAYS.has(what):
+		return Data.OVERLAYS[what].color
 	if Data.CHARMS.has(what):
 		return Data.CHARMS[what].color
 	return Data.GEAR[what].color
 
 
 func _name_of(what: String) -> String:
+	if Data.OVERLAYS.has(what):
+		return Data.OVERLAYS[what].name
 	if Data.CHARMS.has(what):
 		return Data.CHARMS[what].name
 	return Data.GEAR[what].name + ("+" if what in game.upgraded else "")
@@ -858,7 +942,7 @@ func _draw_equip() -> void:
 	for s in r.slots:
 		var rc: Rect2 = r.slots[s]
 		var item: String = _in_slot(s)
-		var fits: bool = game.picked != "" and ((Data.GEAR[game.picked].slot == "accessory") == (s == "accessory"))
+		var fits: bool = game.picked != "" and game.fits(game.picked, s)
 		draw_rect(rc, Pal.PAPER_DARK)
 		draw_rect(rc, Pal.RED if fits else Pal.INK, false, 1.0)
 		_text(rc.position + Vector2(3, 3), names[s], Pal.PENCIL)
@@ -942,6 +1026,13 @@ func gear_button() -> Rect2:
 
 
 func _tap_map(p: Vector2) -> void:
+	if not game.map_lines.is_empty() and erase_button().has_point(p):
+		game.map_lines.clear()
+		return
+	if game.map_peek:  # only looking: BACK closes it
+		if gear_button().has_point(p) or not _map_sheet().has_point(p):
+			game.map_peek = false
+		return
 	if gear_button().has_point(p):
 		game.picked = ""
 		game.mode = "equip"
@@ -985,15 +1076,29 @@ func _draw_map() -> void:
 			draw_arc(c, r if kind != "boss" else r + 3.0, 0.0, TAU, 16, Pal.RED, 1.0)
 	draw_rect(gear_button(), Pal.PAPER_DARK)
 	draw_rect(gear_button(), Pal.INK, false, 1.0)
-	_text_mid(gear_button().get_center().x, gear_button().position.y + 3, "GEAR", Pal.INK)
-
-
-## A small picture of a place: crossed blades (a fight), a skull (an elite),
-## a coin (a shop), a fire (a rest), a crowned head (the boss).
+	_text_mid(gear_button().get_center().x, gear_button().position.y + 3, "BACK" if game.map_peek else "GEAR", Pal.INK)
+	if not game.map_lines.is_empty():
+		draw_rect(erase_button(), Pal.PAPER_DARK)
+		draw_rect(erase_button(), Pal.INK, false, 1.0)
+		_text_mid(erase_button().get_center().x, erase_button().position.y + 3, "ERASE", Pal.INK)
+	# what you've drawn on it, in red pencil
+	var sheet_r := _map_sheet()
+	for line in game.map_lines + ([_to_sheet(_pen)] if _pen_moved and _pen.size() > 1 else []):
+		var pts := PackedVector2Array()
+		for v in line:
+			pts.append((sheet_r.position + v * sheet_r.size).round())
+		for k in pts.size() - 1:  # pixel by pixel
+			var steps := int(maxf(absf(pts[k + 1].x - pts[k].x), absf(pts[k + 1].y - pts[k].y)))
+			for t2 in steps + 1:
+				draw_rect(Rect2(pts[k].lerp(pts[k + 1], t2 / maxf(1.0, steps)).round(), Vector2.ONE), Color(0.75, 0.15, 0.1))
 	# who waits at the top
 	var boss_at := map_pos(game.places.size() - 1)
 	var boss_name: String = Data.ENEMIES[game.boss_group()[0][0]].name.to_upper()
 	_text(Vector2(boss_at.x + 15, boss_at.y - 2), boss_name, Pal.RED.darkened(0.2))
+
+
+## A small picture of a place: crossed blades (a fight), a skull (an elite),
+## a coin (a shop), a fire (a rest), a crowned head (the boss), a "?" (an event).
 
 
 func _place_icon(c: Vector2, kind: String, col: Color) -> void:
@@ -1010,6 +1115,8 @@ func _place_icon(c: Vector2, kind: String, col: Color) -> void:
 		"shop":
 			draw_circle(c, 4.0, Pal.GOLD)
 			draw_rect(Rect2(c + Vector2(-1, -2), Vector2(2, 4)), Pal.GOLD.darkened(0.4))
+		"event":
+			_text_mid(c.x, c.y - 2, "?", col)
 		"rest":
 			draw_rect(Rect2(c + Vector2(-4, 3), Vector2(8, 1)), Color(0.45, 0.3, 0.18))
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 3), c + Vector2(0, -4), c + Vector2(3, 3)]), Color(0.9, 0.5, 0.15))
@@ -1041,7 +1148,7 @@ func shop_rects() -> Dictionary:
 func _shop_name(what: String) -> String:
 	if what.begins_with("up:"):
 		return "UPGRADE " + Data.GEAR[what.substr(3)].name.to_upper()
-	return {"die": "A DIE", "mend": "MEND %d" % Data.MEND}.get(what, _name_of(what).to_upper() if Data.GEAR.has(what) or Data.CHARMS.has(what) else what)
+	return {"die": "A DIE", "mend": "MEND %d" % Data.MEND}.get(what, _name_of(what).to_upper() if Data.GEAR.has(what) or Data.CHARMS.has(what) or Data.OVERLAYS.has(what) else what)
 
 
 func _tap_shop(p: Vector2) -> void:
@@ -1748,3 +1855,119 @@ func _draw_expanded(i: int) -> void:
 		_text(Vector2(x, y), "GROWN +%d" % e.grow, PURPLE.darkened(0.2))
 		y += 8
 	_text(Vector2(x, inner.end.y - 9), "BACK ROW" if i >= 3 else "FRONT ROW", Pal.PENCIL)
+
+
+# ── The map, open any time; drawing on it ──────────────────────────────────────
+
+var _pen_id := -1  # a finger on the map: drawn, or (hardly moving) a tap
+var _pen := PackedVector2Array()
+var _pen_moved := false
+
+
+func _map_shown() -> bool:
+	return game.mode == "map" or game.map_peek
+
+
+## The MAP button: in a fight where the layout puts it, on a sheet (shop,
+## rest, event) in its heading.
+func map_button() -> Rect2:
+	if game.mode in ["fight", "reward"]:
+		return game.L.get("map_btn", Rect2())
+	if game.mode in ["shop", "rest", "event"]:
+		var sheet := _map_sheet()
+		return Rect2(sheet.end.x - 92, sheet.position.y + 2, 24, 11)
+	return Rect2()
+
+
+func erase_button() -> Rect2:
+	var sheet := _map_sheet()
+	return Rect2(sheet.position.x + 108, sheet.position.y + 2, 34, 11)
+
+
+func _draw_map_button() -> void:
+	var r := map_button()
+	if r.size.x <= 0 or game.map_peek:
+		return
+	_paper(r)
+	var c := r.get_center().round()  # a folded map: three panels, a red route
+	draw_rect(Rect2(c + Vector2(-6, -4), Vector2(12, 8)), Color(0.85, 0.8, 0.65))
+	draw_rect(Rect2(c + Vector2(-2, -4), Vector2(1, 8)), Pal.PENCIL)
+	draw_rect(Rect2(c + Vector2(2, -4), Vector2(1, 8)), Pal.PENCIL)
+	for k in 4:
+		draw_rect(Rect2(c + Vector2(-5 + k * 3, 2 - k), Vector2(2, 1)), Pal.RED)
+
+
+func _draw_map_peek() -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(game.L.size)), Color(0, 0, 0, 0.4))
+	_draw_map()
+
+
+func _to_sheet(pts: PackedVector2Array) -> PackedVector2Array:
+	var sheet := _map_sheet()
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append((p - sheet.position) / sheet.size)
+	return out
+
+
+## Touches while the map shows: a stroke draws on it (to plan a way up), a
+## tap travels (or, only looking, BACK / outside closes it); the MAP button
+## opens it. True if the touch was the map's.
+func _map_input(e: InputEvent) -> bool:
+	if not _map_shown():
+		if e is InputEventScreenTouch and e.pressed and map_button().size.x > 0 and map_button().grow(2).has_point(e.position):
+			game.map_peek = true
+			get_viewport().set_input_as_handled()
+			return true
+		return false
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			_pen_id = e.index
+			_pen = PackedVector2Array([e.position])
+			_pen_moved = false
+		elif e.index == _pen_id:
+			_pen_id = -1
+			if _pen_moved and _pen.size() > 1:
+				game.map_lines.append(_to_sheet(_pen))
+			else:
+				_tap_map(e.position)
+			_pen = PackedVector2Array()
+			_pen_moved = false
+	elif e is InputEventScreenDrag and e.index == _pen_id:
+		if e.position.distance_to(_pen[0]) > 4.0:
+			_pen_moved = true
+		if _pen_moved and e.position.distance_to(_pen[_pen.size() - 1]) >= 1.5:
+			_pen.append(e.position)
+	get_viewport().set_input_as_handled()
+	return true
+
+
+# ── An event stop ──────────────────────────────────────────────────────────────
+
+func event_rects() -> Dictionary:
+	var sheet := _map_sheet()
+	var out := {"sheet": sheet, "choices": []}
+	var n: int = Data.EVENTS[game.event].choices.size() if game.event != "" else 0
+	var w := minf(160.0, sheet.size.x - 24.0)
+	for k in n:
+		out.choices.append(Rect2(roundf(sheet.get_center().x - w * 0.5), sheet.position.y + 70 + k * 22, w, 18))
+	return out
+
+
+func _draw_event() -> void:
+	var r := event_rects()
+	_paper(r.sheet)
+	var ev: Dictionary = Data.EVENTS[game.event]
+	_text(r.sheet.position + Vector2(6, 6), "ON THE WAY", Pal.INK)
+	var hp_text := "%d/%d" % [game.hp, game.max_hp]
+	_text(Vector2(r.sheet.end.x - 6 - Pal.width(hp_text) - 30, r.sheet.position.y + 6), hp_text, Pal.RED)
+	_coin(Vector2(r.sheet.end.x - 26, r.sheet.position.y + 7), game.gold)
+	draw_rect(Rect2(r.sheet.position.x + 5, r.sheet.position.y + 14, r.sheet.size.x - 10, 1), Pal.INK)
+	var big := 2 if Pal.width(ev.title, 2) < r.sheet.size.x - 16 else 1
+	_text_mid(r.sheet.get_center().x, r.sheet.position.y + 36, ev.title, Pal.INK, big)
+	for k in r.choices.size():
+		var rc: Rect2 = r.choices[k]
+		var ok: bool = game.can_choose(k)
+		_paper(rc, Pal.PAPER if ok else Pal.PAPER_DARK)
+		draw_rect(rc, Pal.INK if ok else Pal.PENCIL, false, 1.0)
+		_text_mid(rc.get_center().x, rc.position.y + 6, ev.choices[k].text, Pal.INK if ok else Pal.PENCIL)

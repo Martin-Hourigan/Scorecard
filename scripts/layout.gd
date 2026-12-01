@@ -28,10 +28,10 @@ static func get_layout(upright: bool, all_in_view := false) -> Dictionary:
 		return {
 			"upright": true, "flat": true, "size": Vector2i(216, 384), "stage": 0, "strip": 0, "stage_h": 140,
 			"card": Rect2(6, 344, 204, 140), "card_cols": 2, "sheet": true, "peek": 34, "row_h": 17,
-			"you": Rect2(6, 143, 110, 20), "cup": Rect2(166, 142, 42, 38),
+			"you": Rect2(6, 143, 86, 20), "cup": Rect2(166, 142, 42, 38),
 			"charms": Vector2(10, 172), "charms_step": Vector2(10, 0), "charms_wrap": 14,
 			"tray": Rect2(6, 184, 204, 122), "shelf": Rect2(6, 310, 204, 28), "stage_x": Vector2(0, 216), "swap": Rect2(),
-			"end": Rect2(120, 143, 44, 20), "stage_base": 0, "dice_top": true,
+			"end": Rect2(120, 143, 44, 20), "stage_base": 0, "dice_top": true, "map_btn": Rect2(94, 143, 22, 20),
 		}
 	if all_in_view:
 		return {
@@ -40,7 +40,7 @@ static func get_layout(upright: bool, all_in_view := false) -> Dictionary:
 			"you": Rect2(326, 125, 54, 20), "cup": Rect2(331, 178, 42, 34),
 			"charms": Vector2(331, 170), "charms_step": Vector2(10, 0), "charms_wrap": 5,
 			"tray": Rect2(160, 126, 162, 60), "shelf": Rect2(160, 190, 162, 22), "stage_x": Vector2(158, 382), "swap": Rect2(),
-			"end": Rect2(326, 148, 54, 16), "stage_base": 0,
+			"end": Rect2(326, 148, 54, 16), "stage_base": 0, "map_btn": Rect2(158, 3, 20, 14),
 		}
 	if upright:
 		return {
@@ -49,7 +49,7 @@ static func get_layout(upright: bool, all_in_view := false) -> Dictionary:
 			"you": Rect2(6, 36, 110, 22), "cup": Rect2(166, 36, 42, 46),
 			"charms": Vector2(10, 74), "charms_step": Vector2(10, 0), "charms_wrap": 14,
 			"tray": Rect2(6, 90, 186, 202), "shelf": Rect2(6, 296, 186, 28), "stage_x": Vector2(0, 192), "swap": Rect2(195, 236, 19, 24),
-			"end": Rect2(120, 36, 44, 22), "stage_base": 200,
+			"end": Rect2(120, 36, 44, 22), "stage_base": 200, "map_btn": Rect2(195, 206, 19, 24),
 		}
 	return {
 		"upright": false, "size": Vector2i(384, 216), "stage": 142, "strip": 30,
@@ -57,5 +57,5 @@ static func get_layout(upright: bool, all_in_view := false) -> Dictionary:
 		"you": Rect2(326, 34, 54, 22), "cup": Rect2(331, 160, 42, 48),
 		"charms": Vector2(332, 72), "charms_step": Vector2(0, 10), "charms_wrap": 9,
 		"tray": Rect2(160, 34, 162, 146), "shelf": Rect2(160, 184, 162, 26), "stage_x": Vector2(156, 358), "swap": Rect2(361, 96, 20, 24),
-		"end": Rect2(326, 136, 54, 18), "stage_base": 150,
+		"end": Rect2(326, 136, 54, 18), "stage_base": 150, "map_btn": Rect2(361, 68, 20, 22),
 	}

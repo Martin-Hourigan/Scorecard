@@ -18,6 +18,16 @@ static func _counts(dice: Array) -> Dictionary:
 ## (0 without one), for its own patterns.
 static func base(need: String, dice: Array, d20: int) -> int:
 	var c := _counts(dice)
+	if need.begins_with("set:"):  # exact numbers: each of them showing
+		var want := _set_of(need)
+		var have := c.duplicate()
+		var s := 0
+		for v in want:
+			if have.get(v, 0) <= 0:
+				return -1
+			have[v] -= 1
+			s += v
+		return s
 	var nums: Array = c.keys()
 	nums.sort()
 	nums.reverse()  # highest first
@@ -80,8 +90,15 @@ static func base(need: String, dice: Array, d20: int) -> int:
 
 
 ## The dice that make the pattern (the best way, as base() counts it).
+## The numbers a "set:1,3,5" pattern wants.
+static func _set_of(need: String) -> Array:
+	return Array(need.substr(4).split(",")).map(func(x): return int(x))
+
+
 static func used(need: String, dice: Array, d20: int) -> Array:
 	var c := _counts(dice)
+	if need.begins_with("set:"):
+		return _set_of(need) if base(need, dice, d20) >= 0 else []
 	var nums: Array = c.keys()
 	nums.sort()
 	nums.reverse()
@@ -172,7 +189,10 @@ static func item(name: String, up: Array = []) -> Dictionary:
 ## rows special equipment adds. Each: {id, def, item (or "")}.
 ## An item's row either CHANGES the class's row (it has a name: its own
 ## effect) or ENHANCES it ("enhance": add / mult added to the class's).
-static func card_for(gear: Dictionary, up: Array = [], cls := "fighter") -> Array:
+## Then the overlay cards (row -> overlay): each on top of its row - add and
+## mult added, target, also added in - and the special ones along the bottom.
+## side: left, right (the two columns) or bottom.
+static func card_for(gear: Dictionary, up: Array = [], overlays: Dictionary = {}, cls := "fighter") -> Array:
 	var out := []
 	var base: Dictionary = Data.CLASSES[cls].rows
 	for need in Data.ROWS:
@@ -192,7 +212,10 @@ static func card_for(gear: Dictionary, up: Array = [], cls := "fighter") -> Arra
 					if base[need].get("always", false):
 						def.always = true  # ...except the pair and 2 in a row, always there
 				item = g
-		out.append({"id": need, "def": def, "item": item})
+		var ov: String = overlays.get(need, "")
+		if ov != "" and Data.OVERLAYS.has(ov):
+			def = overlaid(def, Data.OVERLAYS[ov])
+		out.append({"id": need, "def": def, "item": item, "overlay": ov, "side": "left" if need in Data.LEFT else "right"})
 	for slot in ["left", "right", "accessory"]:
 		var g: String = gear.get(slot, "")
 		if g != "":
@@ -200,8 +223,27 @@ static func card_for(gear: Dictionary, up: Array = [], cls := "fighter") -> Arra
 			for id in it.get("adds", []):
 				var def: Dictionary = Data.EXTRA[id].duplicate()
 				def.merge(it.get("adds_plus", {}).get(id, {}), true)
-				out.append({"id": id, "def": def, "item": g})
+				out.append({"id": id, "def": def, "item": g, "overlay": "", "side": "bottom"})
+	for key in overlays:  # special rows the overlay cards add
+		var ov: Dictionary = Data.OVERLAYS.get(overlays[key], {})
+		if ov.has("adds"):
+			out.append({"id": key, "def": ov.adds.duplicate(true), "item": "", "overlay": overlays[key], "side": "bottom"})
 	return out
+
+
+## A row with an overlay card on it.
+static func overlaid(def: Dictionary, ov: Dictionary) -> Dictionary:
+	var d := def.duplicate(true)
+	d.add = int(d.get("add", 0)) + int(ov.get("add", 0))
+	d.mult = float(d.get("mult", 0.0)) + float(ov.get("mult", 0.0))
+	if ov.has("target"):
+		d.target = ov.target
+	if ov.has("also"):
+		var also: Dictionary = d.get("also", {}).duplicate()
+		for k in ov.also:
+			also[k] = int(also.get(k, 0)) + int(ov.also[k])
+		d.also = also
+	return d
 
 
 ## The dice for what you carry: [[sides, colour or null], ...]. d6s, changed

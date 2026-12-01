@@ -310,6 +310,31 @@ heavy dice on velvet")
   "line up the dice ... in the upper part of the tray"). More rows: tuck the
   card to see them. Dev --sheet (the card drawn up).
 
+- REWARDS REWORKED (Martin): classes - the FIGHTER holds one-handed weapons
+  (right hand), shields (left), accessories (greatsword/bow kept for classes
+  to come). The scorecard: attacks of a kind down the LEFT (pair, two pair,
+  3, 4, 5 same, chance), defences in a row down the RIGHT (2, 3, 4, 5 in a
+  row, full house = Second wind), special rows (exact numbers, set:1,3,5)
+  along the bottom. Only weapons/shields you FIND touch Strike and Guard;
+  the starting sword changes 3 and 4 same, the starting shield 3 and 4 in a
+  row. 4 in a row is now a block (Hold fast), 5 in a row Last stand (block +
+  heal). New gear: axe, spear, buckler, tower shield.
+- OVERLAY CARDS (Data.OVERLAYS): laid over a SET row (never Strike/Guard),
+  add / mult / target / also (a second effect: block, heal, hit); one per
+  row, a new one replaces it; drawn as a tinted sticker with a folded corner.
+  Special ones add rows along the bottom (Odd strike 1 3 5, Even guard 2 4 6,
+  Ladder 1 2 3, Fangs 5 6).
+- Rewards: a fight - three overlay cards; an elite - two charms and an
+  overlay (30%: a weapon or shield instead); a boss - equipment, a die, a
+  charm. Shops sell gear, overlays, charms, a die, mends, an upgrade.
+- EVENT stops ("?" on the map): shrine, gambler, traveller, forge, cart,
+  spring - a choice each (Data.EVENTS).
+- The MAP any time: a map button in fights (and on the shop / rest / event
+  sheets); BACK closes it. Draw on the map with a finger to plan (red
+  pencil; ERASE clears; kept for the act).
+  MY CALLS: every overlay and its numbers, the new gear, the events and
+  their numbers, ELITE_WEAPON 0.3, the new right-column rows.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

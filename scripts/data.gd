@@ -11,26 +11,35 @@ extends RefCounted
 ## sixes (every die showing that number, added), twenty (the d20 shows 20),
 ## d20 (the d20's number). Every die counts toward a pattern, the d20 too.
 
-## The scorecard: one row per pattern, in this order. A class says what each
-## row does when nothing you hold changes it (only the fighter so far).
+## The scorecard: one row per pattern. Two columns: down the LEFT the
+## attacks, the patterns of a kind; down the RIGHT the defences, the patterns
+## in a row; special rows (exact numbers - set:1,3,5) along the bottom.
+## A class says what each row does when nothing you hold changes it (only the
+## fighter so far).
 ## target (damage): one (the one you pick), front (everyone in the front row
 ## - or the back row, once the front is down), pierce (the one you pick and
 ## the one behind it). Default one.
-const ROWS := ["pair", "run2", "two_pair", "three", "run3", "four", "full", "small", "large", "five", "any"]
+## also: a second thing the box does as well - {"block": n} / {"heal": n} /
+## {"damage": n} (to the one you pick).
+const LEFT := ["pair", "two_pair", "three", "four", "five", "any"]
+const RIGHT := ["run2", "run3", "small", "large", "full"]
+const ROWS := LEFT + RIGHT
 const STANDARD := {
 	"pair": {"name": "Strike", "need": "pair", "effect": "damage", "mult": 1.0, "add": 0, "always": true},
-	"run2": {"name": "Guard", "need": "run2", "effect": "block", "mult": 1.0, "add": 0, "always": true},
 	"two_pair": {"name": "Two blows", "need": "two_pair", "effect": "damage", "mult": 1.0, "add": 0},
 	"three": {"name": "Heavy blow", "need": "three", "effect": "damage", "mult": 1.0, "add": 4},
-	"run3": {"name": "Brace", "need": "run3", "effect": "block", "mult": 1.0, "add": 2},
 	"four": {"name": "Hammer", "need": "four", "effect": "damage", "mult": 2.0, "add": 0},
-	"full": {"name": "Second wind", "need": "full", "effect": "heal", "mult": 0.0, "add": 10},
-	"small": {"name": "Charge", "need": "small", "effect": "damage", "mult": 0.0, "add": 16, "target": "pierce"},
-	"large": {"name": "Onslaught", "need": "large", "effect": "damage", "mult": 0.0, "add": 22, "target": "front"},
 	"five": {"name": "Ruin", "need": "five", "effect": "damage", "mult": 0.0, "add": 50},
 	"any": {"name": "Chance", "need": "any", "effect": "damage", "mult": 0.5, "add": 0},
+	"run2": {"name": "Guard", "need": "run2", "effect": "block", "mult": 1.0, "add": 0, "always": true},
+	"run3": {"name": "Brace", "need": "run3", "effect": "block", "mult": 1.0, "add": 2},
+	"small": {"name": "Hold fast", "need": "small", "effect": "block", "mult": 0.0, "add": 16},
+	"large": {"name": "Last stand", "need": "large", "effect": "block", "mult": 0.0, "add": 22, "also": {"heal": 6}},
+	"full": {"name": "Second wind", "need": "full", "effect": "heal", "mult": 0.0, "add": 10},
 }
-const CLASSES := {"fighter": {"name": "Fighter", "rows": STANDARD}}
+## A class: its rows, and what it can hold - the fighter one-handed weapons
+## (right hand), shields (left), and accessories.
+const CLASSES := {"fighter": {"name": "Fighter", "rows": STANDARD, "holds": ["weapon", "shield", "accessory"]}}
 const TARGET_TEXT := {"front": "FRONT ROW", "pierce": "PIERCES"}
 
 ## Rows some special equipment adds to the card.
@@ -41,6 +50,13 @@ const EXTRA := {
 }
 
 ## What each pattern is called on the card.
+## What a pattern is called on the card ("set:1,3,5" reads 1 3 5).
+static func need_text(need: String) -> String:
+	if need.begins_with("set:"):
+		return " ".join(need.substr(4).split(","))
+	return NEED_TEXT.get(need, need.to_upper())
+
+
 const NEED_TEXT := {
 	"pair": "PAIR", "two_pair": "TWO PAIRS", "three": "3 SAME", "four": "4 SAME", "five": "5 SAME",
 	"full": "FULL HOUSE", "run2": "2 IN A ROW", "run3": "3 IN A ROW", "small": "4 IN A ROW", "large": "5 IN A ROW",
@@ -49,27 +65,38 @@ const NEED_TEXT := {
 	"twenty": "D20 ON 20", "d20_top": "D20 ON 19+", "d20": "THE D20",
 }
 
-## Equipment. slot: hand (either hand), two (both hands), accessory.
-## rows: pattern -> the box it becomes (replacing the standard one).
-## adds: extra rows. dice: [from, to] - one of your dice with `from` sides
+## Equipment. slot: weapon (the right hand), shield (the left), accessory;
+## hand (either hand) and two (both) for classes to come.
+## rows: pattern -> the box it becomes (replacing the standard one), or
+## "enhance" (add / mult on top of it). Only weapons and shields you FIND
+## touch Strike (pair) and Guard (2 in a row); the sword and shield you start
+## with change 3 and 4 of a kind, and 3 and 4 in a row.
+## adds: special rows. dice: [from, to] - one of your dice with `from` sides
 ## becomes a `to` (in the item's colour). add_die: a die of that many sides,
 ## added (in the item's colour). rolls: extra rolls a turn.
-## The right hand's changes win over the left's.
 const GEAR := {
-	"sword": {"name": "Sword", "slot": "hand", "color": Color(0.55, 0.65, 0.85), "rows": {
-		"pair": {"enhance": {"add": 3}}, "three": {"name": "Cleave", "mult": 1.0, "add": 6, "target": "front"}}},
-	"shield": {"name": "Shield", "slot": "hand", "color": Color(0.72, 0.52, 0.32), "rows": {
-		"run2": {"name": "Block", "mult": 2.0, "add": 0}, "full": {"name": "Shield wall", "effect": "block", "mult": 0.0, "add": 24}}},
-	"dagger": {"name": "Dagger", "slot": "hand", "color": Color(0.85, 0.35, 0.3), "dice": [6, 4], "rows": {
-		"run3": {"name": "Flurry", "effect": "damage", "mult": 1.0, "add": 6}, "small": {"name": "Backstab", "add": 26}}},
-	"mace": {"name": "Mace", "slot": "hand", "color": Color(0.6, 0.6, 0.62), "rows": {
-		"two_pair": {"name": "Bash", "mult": 1.5, "add": 0}, "four": {"name": "Smash", "mult": 3.0, "add": 0}}},
+	"sword": {"name": "Sword", "slot": "weapon", "color": Color(0.55, 0.65, 0.85), "rows": {
+		"three": {"name": "Cleave", "mult": 1.0, "add": 6, "target": "front"}, "four": {"name": "Hew", "mult": 2.5, "add": 0}}},
+	"shield": {"name": "Shield", "slot": "shield", "color": Color(0.72, 0.52, 0.32), "rows": {
+		"run3": {"name": "Shield up", "mult": 1.5, "add": 2}, "small": {"name": "Shield wall", "mult": 0.0, "add": 24}}},
+	"mace": {"name": "Mace", "slot": "weapon", "color": Color(0.6, 0.6, 0.62), "rows": {
+		"pair": {"enhance": {"add": 2}}, "four": {"name": "Smash", "mult": 3.0, "add": 0}}},
+	"dagger": {"name": "Dagger", "slot": "weapon", "color": Color(0.85, 0.35, 0.3), "dice": [6, 4], "rows": {
+		"pair": {"enhance": {"mult": 0.5}}, "two_pair": {"name": "Flurry", "mult": 1.0, "add": 6, "target": "pierce"}}},
+	"axe": {"name": "Axe", "slot": "weapon", "color": Color(0.7, 0.45, 0.25), "rows": {
+		"three": {"name": "Chop", "mult": 1.0, "add": 9, "target": "front"}, "five": {"name": "Execute", "mult": 0.0, "add": 70}}},
+	"spear": {"name": "Spear", "slot": "weapon", "color": Color(0.5, 0.6, 0.45), "rows": {
+		"pair": {"name": "Thrust", "target": "pierce"}, "three": {"name": "Skewer", "mult": 1.0, "add": 6, "target": "pierce"}}},
+	"buckler": {"name": "Buckler", "slot": "shield", "color": Color(0.62, 0.62, 0.66), "rows": {
+		"run2": {"enhance": {"add": 2}}, "run3": {"name": "Riposte", "mult": 1.0, "add": 0, "also": {"damage": 6}}}},
+	"tower": {"name": "Tower shield", "slot": "shield", "color": Color(0.5, 0.42, 0.36), "rows": {
+		"run2": {"name": "Wall", "mult": 2.0, "add": 0}, "large": {"name": "Fortress", "mult": 0.0, "add": 40}}},
 	"greatsword": {"name": "Greatsword", "slot": "two", "color": Color(0.82, 0.82, 0.9), "rows": {
 		"pair": {"enhance": {"add": 5}}, "two_pair": {"name": "Sweep", "mult": 1.0, "add": 2, "target": "front"},
 		"three": {"name": "Cleave", "mult": 1.0, "add": 10}, "four": {"name": "Execute", "mult": 3.0, "add": 0}}},
 	"bow": {"name": "Bow", "slot": "two", "color": Color(0.45, 0.7, 0.4), "dice": [6, 8], "rows": {
 		"run3": {"name": "Aimed shot", "effect": "damage", "mult": 1.0, "add": 4, "target": "pierce"},
-		"small": {"name": "Volley", "add": 20, "target": "front"}, "large": {"name": "Rain of arrows", "add": 30, "target": "front"}}},
+		"small": {"name": "Volley", "effect": "damage", "add": 20, "target": "front"}}},
 	"talisman": {"name": "Talisman", "slot": "accessory", "color": Color(0.93, 0.72, 0.36), "add_die": 20, "adds": ["smite", "prayer"]},
 	"coin": {"name": "Lucky coin", "slot": "accessory", "color": Color(0.9, 0.8, 0.4), "rolls": 1},
 	"herbs": {"name": "Herb pouch", "slot": "accessory", "color": Color(0.5, 0.75, 0.45), "heal_high": 2,
@@ -78,10 +105,14 @@ const GEAR := {
 ## Upgrades: what changes on each item's + version (rows merge row by row;
 ## "dice": null drops the item's die change; "adds_plus": its added rows' changes).
 const PLUS := {
-	"sword": {"rows": {"pair": {"enhance": {"add": 5}}, "three": {"add": 10}}},
-	"shield": {"rows": {"run2": {"mult": 3.0}, "full": {"add": 30}}},
+	"sword": {"rows": {"three": {"add": 10}, "four": {"mult": 3.0}}},
+	"shield": {"rows": {"run3": {"mult": 2.0}, "small": {"add": 30}}},
+	"mace": {"rows": {"pair": {"enhance": {"add": 4}}, "four": {"mult": 4.0}}},
 	"dagger": {"dice": null},
-	"mace": {"rows": {"two_pair": {"mult": 2.0}, "four": {"mult": 4.0}}},
+	"axe": {"rows": {"three": {"add": 13}, "five": {"add": 90}}},
+	"spear": {"rows": {"three": {"add": 10}}},
+	"buckler": {"rows": {"run2": {"enhance": {"add": 4}}, "run3": {"also": {"damage": 10}}}},
+	"tower": {"rows": {"run2": {"mult": 2.5}, "large": {"add": 55}}},
 	"greatsword": {"rows": {"full": {"name": "Whirlwind", "effect": "damage", "mult": 0.0, "add": 30}}},
 	"bow": {"dice": [6, 10]},
 	"talisman": {"adds_plus": {"smite": {"need": "d20_top"}}},
@@ -105,11 +136,68 @@ const CHARMS := {
 }
 const CHARM_NUMBERS := {"mending": 1, "whetstone": 2, "iron_ring": 2, "knot": 5, "snake_eyes": 4}
 
-## What can turn up after a fight: equipment (into your bag, if you haven't
-## got it) or another die (a d6 for the rest of the run). After an elite,
-## equipment only.
-const FINDS := ["dagger", "mace", "greatsword", "bow", "coin", "herbs", "die",
-	"mending", "whetstone", "iron_ring", "gambler", "knot", "snake_eyes"]
+## What turns up after a fight: a normal fight offers three OVERLAY cards;
+## an elite mostly charms (two of them and an overlay - and now and then a
+## weapon or shield instead of the overlay: ELITE_WEAPON); a boss the rare
+## things: a piece of equipment, another die, a charm. The shop sells it all.
+const ELITE_WEAPON := 0.3
+
+## Overlay cards: laid over a set row of the scorecard (never Strike or
+## Guard - only weapons and shields touch those), changing it: add / mult on
+## top, target, also. A row holds one; a new one replaces it. Those with
+## "adds" are special rows instead, added along the bottom of the card.
+const OVERLAYS := {
+	# the attacks, on the left
+	"whetted": {"name": "Whetted", "row": "two_pair", "add": 5, "color": Color(0.55, 0.65, 0.85)},
+	"leeching": {"name": "Leeching", "row": "two_pair", "also": {"heal": 3}, "color": Color(0.5, 0.75, 0.45)},
+	"weighted": {"name": "Weighted", "row": "three", "add": 6, "color": Color(0.6, 0.6, 0.62)},
+	"sweeping": {"name": "Sweeping", "row": "three", "target": "front", "color": Color(0.82, 0.6, 0.3)},
+	"crushing": {"name": "Crushing", "row": "four", "mult": 1.0, "color": Color(0.7, 0.4, 0.35)},
+	"guarded": {"name": "Guarded", "row": "four", "also": {"block": 8}, "color": Color(0.45, 0.55, 0.75)},
+	"final": {"name": "Final", "row": "five", "add": 25, "color": Color(0.8, 0.3, 0.3)},
+	"lucky": {"name": "Lucky", "row": "any", "mult": 0.5, "color": Color(0.9, 0.8, 0.4)},
+	# the defences, on the right
+	"braced": {"name": "Braced", "row": "run3", "add": 4, "color": Color(0.72, 0.52, 0.32)},
+	"spiked": {"name": "Spiked", "row": "run3", "also": {"damage": 4}, "color": Color(0.7, 0.4, 0.35)},
+	"stout": {"name": "Stout", "row": "small", "add": 8, "color": Color(0.72, 0.52, 0.32)},
+	"rallying": {"name": "Rallying", "row": "small", "also": {"heal": 4}, "color": Color(0.5, 0.75, 0.45)},
+	"iron": {"name": "Iron", "row": "large", "add": 12, "color": Color(0.5, 0.52, 0.6)},
+	"deep_breath": {"name": "Deep breath", "row": "full", "add": 6, "color": Color(0.5, 0.75, 0.45)},
+	"armoured": {"name": "Armoured", "row": "full", "also": {"block": 8}, "color": Color(0.45, 0.55, 0.75)},
+	# special rows, along the bottom: exact numbers
+	"odd_strike": {"name": "Odd strike", "adds": {"name": "Odd strike", "need": "set:1,3,5", "effect": "damage", "mult": 0.0, "add": 18, "target": "front"}, "color": Color(0.8, 0.45, 0.6)},
+	"even_guard": {"name": "Even guard", "adds": {"name": "Even guard", "need": "set:2,4,6", "effect": "block", "mult": 0.0, "add": 20}, "color": Color(0.45, 0.6, 0.8)},
+	"ladder": {"name": "Ladder", "adds": {"name": "Ladder", "need": "set:1,2,3", "effect": "heal", "mult": 0.0, "add": 8, "also": {"block": 6}}, "color": Color(0.5, 0.75, 0.45)},
+	"fangs": {"name": "Fangs", "adds": {"name": "Fangs", "need": "set:5,6", "effect": "damage", "mult": 0.0, "add": 14, "target": "pierce"}, "color": Color(0.85, 0.35, 0.3)},
+}
+
+## Events: a stop on the map with a choice. Each choice: its words and what
+## it does, in order - gold n, hp n, max_hp n, charm (a new one), upgrade
+## (something you hold made +), overlay (pick one of three), fight (one of
+## this act's), chance p [if so] [if not]. need_gold: you can't pick it
+## without that much.
+const EVENTS := {
+	"shrine": {"title": "A WAYSIDE SHRINE", "choices": [
+		{"text": "PRAY: HEAL 12", "do": [["hp", 12]]},
+		{"text": "LEAVE 25 GOLD: A CHARM", "need_gold": 25, "do": [["gold", -25], ["charm"]]},
+		{"text": "WALK ON", "do": []}]},
+	"gambler": {"title": "A DICE GAMBLER", "choices": [
+		{"text": "BET 20 GOLD: WIN 45?", "need_gold": 20, "do": [["gold", -20], ["chance", 0.5, [["gold", 45]], []]]},
+		{"text": "WALK ON", "do": []}]},
+	"traveller": {"title": "A WOUNDED TRAVELLER", "choices": [
+		{"text": "HELP: -6 HEALTH +A CARD", "do": [["hp", -6], ["overlay"]]},
+		{"text": "ROB: +30 GOLD", "do": [["gold", 30]]},
+		{"text": "WALK ON", "do": []}]},
+	"forge": {"title": "AN EMPTY FORGE", "choices": [
+		{"text": "TEMPER: UPGRADE ONE", "do": [["hp", -5], ["upgrade"]]},
+		{"text": "WALK ON", "do": []}]},
+	"cart": {"title": "AN OVERTURNED CART", "choices": [
+		{"text": "SEARCH IT", "do": [["chance", 0.6, [["gold", 35]], [["fight"]]]]},
+		{"text": "WALK ON", "do": []}]},
+	"spring": {"title": "A COLD SPRING", "choices": [
+		{"text": "DRINK: +5 MOST HEALTH", "do": [["max_hp", 5]]},
+		{"text": "WALK ON", "do": []}]},
+}
 
 ## The map: FLOORS rows of places, then the boss. PATHS paths climb from the
 ## bottom, each a lane over (or not) each floor; where they meet they join.
@@ -121,6 +209,7 @@ const PLACES := {
 	"elite": {"weight": 14, "from": 2},
 	"shop": {"weight": 16, "from": 1},
 	"rest": {"weight": 16, "from": 2},
+	"event": {"weight": 18, "from": 1},
 }
 ## Who you meet: groups, each enemy in a place - 0 1 2 the front row (left to
 ## right), 3 4 5 the back row behind them. Three acts, each its own map (MAP
@@ -160,7 +249,7 @@ const ACTS := [
 const GOLD := {"fight": 12, "elite": 28, "spread": 6}
 ## The shop: three pieces of equipment you haven't got, two charms, a die
 ## and a mend.
-const PRICES := {"item": 40, "charm": 35, "die": 30, "mend": 15}
+const PRICES := {"item": 40, "charm": 35, "die": 30, "mend": 15, "overlay": 25}
 const MEND := 12  # health the shop's mend gives
 const REST := 0.35  # a rest stop heals this much of your health
 
