@@ -64,6 +64,11 @@ func stage_bottom() -> float:
 func _input(e: InputEvent) -> void:
 	if face_of >= 0:
 		return
+	if game.pending_blow > 0 and game.mode == "fight" and e is InputEventScreenTouch:
+		if e.pressed:  # the second blow lands on the one touched (else the one picked)
+			game.land_blow(enemy_at(e.position))
+		get_viewport().set_input_as_handled()
+		return
 	if _options_input(e):
 		return
 	if _map_input(e):
@@ -453,6 +458,8 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO)
 	_draw_card()  # held where it is, whichever way you look
 	_draw_anims()
+	if game.pending_blow > 0 and game.mode == "fight":
+		_draw_pending_blow()
 	if game.expanded >= 0 and game.alive(game.expanded):
 		_draw_expanded(game.expanded)
 	if game.mode == "fight" and not game.all_in_view:
@@ -1906,6 +1913,8 @@ func _draw_plate(i: int) -> void:
 
 ## Who the box picked on the card would hit (none if it isn't a damage box).
 func will_hit() -> Array:
+	if game.mode == "fight" and game.pending_blow > 0:  # the second blow: any of them
+		return game.reachable_enemies()
 	if game.mode != "fight" or game.selected == "":
 		return []
 	var e: Dictionary = game._entry(game.selected)
@@ -2090,7 +2099,7 @@ func erase_button() -> Rect2:
 
 func _draw_map_button() -> void:
 	var r := map_button()
-	if r.size.x <= 0 or game.map_peek:
+	if r.size.x <= 0 or game.map_peek or game.expanded >= 0:
 		return
 	_paper(r)
 	var c := r.get_center().round()  # a folded map: three panels, a red route
@@ -2119,7 +2128,7 @@ func _to_sheet(pts: PackedVector2Array) -> PackedVector2Array:
 ## opens it. True if the touch was the map's.
 func _map_input(e: InputEvent) -> bool:
 	if not _map_shown():
-		if e is InputEventScreenTouch and e.pressed and map_button().size.x > 0 and map_button().grow(2).has_point(e.position):
+		if e is InputEventScreenTouch and e.pressed and game.expanded < 0 and map_button().size.x > 0 and map_button().grow(2).has_point(e.position):
 			game.map_peek = true
 			get_viewport().set_input_as_handled()
 			return true
@@ -2198,7 +2207,7 @@ func cog_button() -> Rect2:
 
 func _draw_cog() -> void:
 	var r := cog_button()
-	if r.size.x <= 0 or game.map_peek or game.options_open:
+	if r.size.x <= 0 or game.map_peek or game.options_open or game.expanded >= 0:
 		return
 	_paper(r)
 	var c := r.get_center().floor()  # a cogwheel: a ring with teeth
@@ -2244,7 +2253,7 @@ func _draw_options() -> void:
 ## Touches for the options: the cog opens them; open, they take every touch.
 func _options_input(e: InputEvent) -> bool:
 	if not game.options_open:
-		if e is InputEventScreenTouch and e.pressed and not game.map_peek and cog_button().size.x > 0 and cog_button().grow(2).has_point(e.position):
+		if e is InputEventScreenTouch and e.pressed and not game.map_peek and game.expanded < 0 and cog_button().size.x > 0 and cog_button().grow(2).has_point(e.position):
 			game.options_open = true
 			get_viewport().set_input_as_handled()
 			return true
@@ -2262,3 +2271,18 @@ func _options_input(e: InputEvent) -> bool:
 			game.options_open = false
 	get_viewport().set_input_as_handled()
 	return true
+
+
+## Two blows: the second, waiting - a tag (a blade and how much) just under
+## the enemies, bobbing; their cards pulse (will_hit).
+func _draw_pending_blow() -> void:
+	var num := str(game.pending_blow)
+	var w := 14 + Pal.width(num, 2)
+	var y: float = (stage_bottom() if game.L.get("flat", false) else game.L.tray.position.y) - 16.0
+	var bob := roundf(sin(Time.get_ticks_msec() / 200.0) * 1.5)
+	var b := Rect2(roundf(game.L.tray.get_center().x - w * 0.5), y + bob, w, 15)
+	draw_rect(Rect2(b.position + Vector2(1, 1), b.size), Pal.SHADOW)
+	draw_rect(b, Color(0.12, 0.1, 0.09))
+	draw_rect(b, Pal.RED, false, 1.0)
+	_big_icon(b.position + Vector2(3, 4), "attack", Pal.RED.lightened(0.35))
+	_text(b.position + Vector2(12, 3), num, Pal.PAPER, 2)

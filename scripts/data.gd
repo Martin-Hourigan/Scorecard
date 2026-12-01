@@ -19,6 +19,8 @@ extends RefCounted
 ## target (damage): one (the one you pick), front (everyone in the front row
 ## - or the back row, once the front is down), pierce (the one you pick and
 ## the one behind it). Default one.
+## split: a hit for each pair (two pairs: two blows), add on each; the
+## second can go to the same one or another.
 ## also: a second thing the box does as well - {"block": n} / {"heal": n} /
 ## {"damage": n} (to the one you pick).
 const LEFT := ["pair", "three", "four", "five", "two_pair", "any"]
@@ -26,7 +28,7 @@ const RIGHT := ["run2", "run3", "small", "large", "full"]
 const ROWS := LEFT + RIGHT
 const STANDARD := {
 	"pair": {"name": "Strike", "need": "pair", "effect": "damage", "mult": 1.0, "add": 0, "always": true},
-	"two_pair": {"name": "Two blows", "need": "two_pair", "effect": "damage", "mult": 1.0, "add": 0},
+	"two_pair": {"name": "Two blows", "need": "two_pair", "effect": "damage", "mult": 1.0, "add": 3, "split": true},
 	"three": {"name": "Heavy blow", "need": "three", "effect": "damage", "mult": 1.0, "add": 4},
 	"four": {"name": "Hammer", "need": "four", "effect": "damage", "mult": 2.0, "add": 0},
 	"five": {"name": "Ruin", "need": "five", "effect": "damage", "mult": 0.0, "add": 50},
@@ -76,7 +78,7 @@ const NEED_TEXT := {
 ## added (in the item's colour). rolls: extra rolls a turn.
 const GEAR := {
 	"sword": {"name": "Sword", "slot": "weapon", "color": Color(0.55, 0.65, 0.85), "rows": {
-		"three": {"name": "Cleave", "mult": 1.0, "add": 6, "target": "front"}, "four": {"name": "Hew", "mult": 2.5, "add": 0}}},
+		"three": {"name": "Slash", "mult": 1.0, "add": 6}, "four": {"name": "Hew", "mult": 2.5, "add": 0}}},
 	"shield": {"name": "Shield", "slot": "shield", "color": Color(0.72, 0.52, 0.32), "rows": {
 		"run3": {"name": "Shield up", "mult": 1.5, "add": 2}, "small": {"name": "Shield wall", "mult": 0.0, "add": 24}}},
 	"mace": {"name": "Mace", "slot": "weapon", "color": Color(0.6, 0.6, 0.62), "rows": {
@@ -84,7 +86,7 @@ const GEAR := {
 	"dagger": {"name": "Dagger", "slot": "weapon", "color": Color(0.85, 0.35, 0.3), "dice": [6, 4], "rows": {
 		"pair": {"enhance": {"mult": 0.5}}, "two_pair": {"name": "Flurry", "mult": 1.0, "add": 6, "target": "pierce"}}},
 	"axe": {"name": "Axe", "slot": "weapon", "color": Color(0.7, 0.45, 0.25), "rows": {
-		"three": {"name": "Chop", "mult": 1.0, "add": 9, "target": "front"}, "five": {"name": "Execute", "mult": 0.0, "add": 70}}},
+		"four": {"name": "Chop", "mult": 1.0, "add": 9, "target": "front"}, "five": {"name": "Execute", "mult": 0.0, "add": 70}}},
 	"spear": {"name": "Spear", "slot": "weapon", "color": Color(0.5, 0.6, 0.45), "rows": {
 		"pair": {"name": "Thrust", "target": "pierce"}, "three": {"name": "Skewer", "mult": 1.0, "add": 6, "target": "pierce"}}},
 	"buckler": {"name": "Buckler", "slot": "shield", "color": Color(0.62, 0.62, 0.66), "rows": {
@@ -109,7 +111,7 @@ const PLUS := {
 	"shield": {"rows": {"run3": {"mult": 2.0}, "small": {"add": 30}}},
 	"mace": {"rows": {"pair": {"enhance": {"add": 4}}, "four": {"mult": 4.0}}},
 	"dagger": {"dice": null},
-	"axe": {"rows": {"three": {"add": 13}, "five": {"add": 90}}},
+	"axe": {"rows": {"four": {"add": 14}, "five": {"add": 90}}},
 	"spear": {"rows": {"three": {"add": 10}}},
 	"buckler": {"rows": {"run2": {"enhance": {"add": 4}}, "run3": {"also": {"damage": 10}}}},
 	"tower": {"rows": {"run2": {"mult": 2.5}, "large": {"add": 55}}},
@@ -153,7 +155,7 @@ const OVERLAYS := {
 	"whetted": {"name": "Whetted", "row": "two_pair", "add": 5, "color": Color(0.55, 0.65, 0.85)},
 	"leeching": {"name": "Leeching", "row": "two_pair", "also": {"heal": 3}, "color": Color(0.5, 0.75, 0.45)},
 	"weighted": {"name": "Weighted", "row": "three", "add": 6, "color": Color(0.6, 0.6, 0.62)},
-	"sweeping": {"name": "Sweeping", "row": "three", "target": "front", "color": Color(0.82, 0.6, 0.3)},
+	"sweeping": {"name": "Sweeping", "row": "four", "target": "front", "color": Color(0.82, 0.6, 0.3)},
 	"crushing": {"name": "Crushing", "row": "four", "mult": 1.0, "color": Color(0.7, 0.4, 0.35)},
 	"guarded": {"name": "Guarded", "row": "four", "also": {"block": 8}, "color": Color(0.45, 0.55, 0.75)},
 	"final": {"name": "Final", "row": "five", "add": 25, "color": Color(0.8, 0.3, 0.3)},

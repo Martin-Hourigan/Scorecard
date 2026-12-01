@@ -152,7 +152,22 @@ static func amount(b: Dictionary, dice: Array, d20: int) -> int:
 	var p := base(b.need, dice, d20)
 	if p < 0:
 		return -1
+	if b.get("split", false):  # a blow for each pair: both together
+		var n := 0
+		for x in blows(b, dice, d20):
+			n += x
+		return n
 	return int(floor(p * float(b.mult))) + int(b.add)
+
+
+## A split box's blows, one for each pair, the higher first: the pair's
+## numbers added, times mult, plus add on each.
+static func blows(b: Dictionary, dice: Array, d20: int) -> Array:
+	var u := used(b.need, dice, d20)
+	var out := []
+	for k in range(0, u.size() - 1, 2):
+		out.append(int(floor((u[k] + u[k + 1]) * float(b.mult))) + int(b.add))
+	return out
 
 
 ## An item as it is: its own data, or with its upgrade (PLUS) merged in.

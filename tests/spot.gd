@@ -74,14 +74,15 @@ func _rules() -> void:
 		by[e.id] = e
 	check(card.size() == Data.ROWS.size() + 2, "the card: a row per pattern, plus the talisman's two", str(card.size()))
 	check(by.pair.def.name == "Strike" and by.pair.item == "" and by.run2.item == "", "  the sword and shield you start with leave Strike and Guard alone")
-	check(by.three.def.name == "Cleave" and by.three.def.target == "front" and by.four.item == "sword", "  the sword CHANGES 3 same to Cleave (the front row), and 4 same")
+	check(by.three.def.name == "Slash" and by.three.def.get("target", "one") == "one" and by.four.item == "sword", "  the sword CHANGES 3 same to Slash, and 4 same")
 	check(by.run3.item == "shield" and by.small.def.name == "Shield wall", "  the shield changes 3 and 4 in a row")
 	check(Data.LEFT.all(func(id): return by[id].side == "left") and Data.RIGHT.all(func(id): return by[id].side == "right") and by.smite.side == "bottom", "  attacks down the left, defences down the right, special rows along the bottom")
 	var found := Rules.card_for({"left": "buckler", "right": "mace", "accessory": ""})
 	check(found[0].id == "pair" and found[0].def.add == 2 and found.filter(func(e): return e.id == "run2")[0].def.add == 2, "  weapons and shields you find can touch Strike and Guard (a mace, a buckler: +2 each)")
 	var laid := Rules.card_for({"left": "shield", "right": "sword", "accessory": ""}, [], {"three": "weighted", "odd_strike": "odd_strike"})
 	var three_row: Dictionary = laid.filter(func(e): return e.id == "three")[0]
-	check(three_row.def.add == 6 + 6 and three_row.overlay == "weighted", "an overlay card on its row: Cleave +6", str(three_row.def.add))
+	check(three_row.def.add == 6 + 6 and three_row.overlay == "weighted", "an overlay card on its row: Slash +6", str(three_row.def.add))
+	check(Rules.blows(Data.STANDARD.two_pair, [5, 5, 2, 2, 1], 0) == [13, 7] and Rules.amount(Data.STANDARD.two_pair, [5, 5, 2, 2, 1], 0) == 20, "two blows: a hit for each pair, +3 each (5s: 13, 2s: 7)")
 	check(laid.any(func(e): return e.id == "odd_strike" and e.side == "bottom"), "  a special one: a new row along the bottom")
 	check(Rules.base("set:1,3,5", [5, 1, 2, 3, 6], 0) == 9 and Rules.base("set:1,3,5", [1, 1, 3, 4, 6], 0) == -1 and Rules.base("set:5,6", [6, 5, 5], 0) == 11, "  exact numbers: 1 3 5 (and not without the 5)")
 	check(by.two_pair.item == "" and by.two_pair.def.name == Data.STANDARD.two_pair.name, "  rows nothing changes stay standard")
@@ -409,11 +410,14 @@ func _finds_and_end() -> void:
 	for e in g.enemies:
 		if e != null:
 			e.hp = 1
-	g.fixed_d6 = [6, 6, 6, 1, 2]
+	g.fixed_d6 = [6, 6, 6, 6, 2]
 	var gold0: int = g.gold
+	g.lay("sweeping")  # 4 same: the front row
+	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
+	g.overlays.clear()
 	g.roll()
-	g.tap_box("three")
-	g.tap_box("three")
+	g.tap_box("four")
+	g.tap_box("four")
 	check(g.mode == "reward" and g.finds.size() == 3 and g.gold > gold0 and g.finds.all(func(x): return Data.OVERLAYS.has(x)), "an enemy down: gold, and three overlay cards to pick from", "%s +%d" % [g.finds, g.gold - gold0])
 	var f: String = g.finds[0]
 	var slip: Rect2 = g.hud.slips()[0][1]
@@ -500,10 +504,11 @@ func _finds_and_end() -> void:
 		if e != null:
 			e.hp = 1
 	g.hp = g.max_hp
-	g.fixed_d6 = [6, 6, 6, 2, 3]
+	g.fixed_d6 = [6, 6, 6, 6, 3]
+	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
 	g.roll()
-	g.tap_box("three")
-	g.tap_box("three")
+	g.tap_box("four")
+	g.tap_box("four")
 	check(g.mode == "over" and g.won, "the last boss down: the run is won")
 	g.new_run()
 	g.travel(g.reachable()[0])
@@ -581,6 +586,9 @@ func _charms() -> void:
 	g.enemies[1].hp = 1
 	_use("pair", [6, 6, 1, 2, 3])
 	check(g.mode == "reward" and g.finds.filter(func(f): return Data.CHARMS.has(f)).size() == 2, "an elite: mostly charms (two of three)", "%s" % [g.finds])
+	g.gear.right = "axe"  # its Chop already hits the front row
+	check(not g._changes_something("sweeping") and g._changes_something("weighted"), "  an overlay card that would change nothing isn't offered (Sweeping on the axe's Chop)")
+	g.gear.right = "sword"
 	var boss_finds: Array = g.rewards("boss")
 	check(boss_finds.any(func(f): return f.begins_with("die:")) and boss_finds.any(func(f): return Data.GEAR.has(f)), "  a boss: the rare things - equipment, a die", str(boss_finds))
 	var kinds := Rules.dice_for(g.gear, [2, 8], g.upgraded).map(func(d): return d[0])
@@ -615,13 +623,31 @@ func _enemies() -> void:
 	for e in g.enemies:
 		if e != null:
 			e.hp = 50
-	g.fixed_d6 = [3, 3, 3, 1, 2]
+	g.fixed_d6 = [3, 3, 3, 3, 2]
 	g.fixed_d20 = 7
+	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
 	g.roll()
-	g.tap_box("three")
-	g.tap_box("three")
+	g.tap_box("four")
+	g.tap_box("four")
 	var hits: Array = g.enemies.map(func(e): return 50 - e.hp if e != null else -1)
-	check(hits[0] == 15 and hits[2] == 15 and hits[4] == 0, "3 same with the sword (Cleave, the front row): both rats hit, the archer behind not", str(hits))
+	check(hits[0] == 30 and hits[2] == 30 and hits[4] == 0, "4 same, Sweeping (the front row): both rats hit, the archer behind not", str(hits))
+	# two blows: the second lands where you pick
+	for e in g.enemies:
+		if e != null:
+			e.hp = 50
+	g.end_turn()
+	await frames(2)
+	g.pick_target(0)
+	g.fixed_d6 = [5, 5, 2, 2, 1]
+	g.roll()
+	g.tap_box("two_pair")
+	g.tap_box("two_pair")
+	check(g.enemies[0].hp == 50 - 13 and g.pending_blow == 7 and not g.can_end_turn(), "two blows: the first (5s, 13) on the picked rat, the second waits", "%d %d" % [g.enemies[0].hp, g.pending_blow])
+	g.land_blow(2)
+	check(g.enemies[2].hp == 50 - 7 and g.pending_blow == 0, "  ...and lands on the other rat")
+	for e in g.enemies:
+		if e != null:
+			e.move = 0
 	# every enemy has its turn
 	g.end_turn()
 	await frames(2)
@@ -722,7 +748,8 @@ func _enemies() -> void:
 	check(g.selected == g.hud.rows()[1][0] or g._entry(g.hud.rows()[1][0]).used or g.preview(g._entry(g.hud.rows()[1][0])) < 0, "  a tap on the card still picks a box")
 	g.selected = ""
 	g.pick_target(0)
-	g.selected = "three"
+	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
+	g.selected = "four"
 	check(g.hud.will_hit() == g.reachable_enemies(), "a front-row box picked: every enemy it would hit lights up", str(g.hud.will_hit()))
 	g.selected = "pair"
 	check(g.hud.will_hit() == [0], "  a single-target box: just the picked one")

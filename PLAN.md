@@ -373,6 +373,14 @@ heavy dice on velvet")
 - Altering dice (Martin's idea, to brainstorm before building): faces
   swapped, +1 on a face, wild faces, weighted (physically loaded) dice, ...
 
+- Martin: front-row hits off 3 of a kind ("way too easy to get"): the
+  sword's 3 same is Slash (+6, one), Sweeping (front row) goes on 4 same, the
+  axe's Chop (front row) on 4 same. TWO BLOWS: a hit for each pair, +3 on
+  each (MY CALL); the first lands on the picked enemy, then the enemies
+  pulse and a tag shows the second - tap one (the same or another). Overlay
+  cards that would change nothing (as you are) aren't offered. Map / cog
+  buttons hidden (and dead) while an enemy's card is open.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

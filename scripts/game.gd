@@ -86,6 +86,7 @@ var anims: Array = []  # [kind (lunge / slash / claw), enemy place (-1: you), ti
 const ANIM_TIME := 0.3
 const SWAP_SPEED := 6.0  # the view swaps in 1/this s
 var block := 0
+var pending_blow := 0  # two blows: the second, waiting for you to pick who it lands on
 var poison := 0  # you lose this at the start of your turn (then 1 less)
 var freeze_next := 0  # dice to start your next turn stuck on 1
 var steal_next := 0  # rolls taken from your next turn
@@ -193,6 +194,8 @@ func _dev_args() -> void:
 				_start_fight([[v, 1]])
 			"--selected":  # a box picked on the card (to see who it'd hit)
 				selected = v
+			"--blow":  # two blows' second, waiting (to see it)
+				pending_blow = int(v)
 			"--expand":
 				expanded = int(v)
 			"--overlays":  # a,b,c laid on the card (after --fight etc.: the card dealt again)
@@ -385,7 +388,7 @@ func _open_shop() -> void:
 	shop.clear()
 	for g in items.slice(0, 2):
 		shop.append([g, Data.PRICES.item, false])
-	var ovs: Array = Data.OVERLAYS.keys().filter(func(o): return overlays.get(_overlay_key(o), "") != o)
+	var ovs: Array = Data.OVERLAYS.keys().filter(func(o): return overlays.get(_overlay_key(o), "") != o and _changes_something(o))
 	ovs.shuffle()
 	for o in ovs.slice(0, 2):
 		shop.append([o, Data.PRICES.overlay, false])
@@ -582,7 +585,7 @@ func cup() -> void:
 
 
 func can_end_turn() -> bool:
-	return mode == "fight" and rolled and not busy and table.state == "idle"
+	return mode == "fight" and rolled and not busy and table.state == "idle" and pending_blow <= 0
 
 
 func roll() -> void:
@@ -677,7 +680,7 @@ func toggle_keep(d) -> void:
 ## A box tapped: the first tap picks it, the same one again uses it (if the
 ## dice left make its pattern).
 func tap_box(id: String) -> void:
-	if mode != "fight" or busy or not rolled or table.state != "idle":
+	if mode != "fight" or busy or not rolled or table.state != "idle" or pending_blow > 0:
 		return
 	var entry := _entry(id)
 	if entry.is_empty() or entry.used or preview(entry) < 0:
@@ -737,8 +740,15 @@ func use_box(id: String) -> void:
 			_kick("whetstone")
 		match e.def.effect:
 			"damage":
+				var split: Array = Rules.blows(e.def, dice_values(), d20()) if e.def.get("split", false) else [n]
 				for t in targets_for(e.def):
-					hit_enemy(t, n)
+					hit_enemy(t, split[0])
+				if split.size() > 1:  # the second blow: the same one, or another (you pick)
+					if e.def.get("target", "one") != "one" or reachable_enemies().size() <= 1:
+						for t in targets_for(e.def):
+							hit_enemy(t, split[1])
+					else:
+						pending_blow = split[1]
 				if mode != "fight":  # thorns: you fell
 					return
 			"block":
@@ -767,10 +777,33 @@ func use_box(id: String) -> void:
 		for x in card:
 			x.used = false
 			x.wrote = 0
+	_after_box()
+
+
+## Two blows' second: where it lands (a reachable enemy; else the picked one).
+func land_blow(i: int) -> void:
+	if pending_blow <= 0:
+		return
+	if not i in reachable_enemies():
+		_auto_target()
+		i = target
+	var n := pending_blow
+	pending_blow = 0
+	if i >= 0:
+		hit_enemy(i, n)
+	if mode == "fight":
+		_after_box()
+
+
+## After a box: the fight won, or the turn over when there's nothing left to do.
+func _after_box() -> void:
 	if not any_alive():
+		pending_blow = 0
 		_enemy_down()
 		return
 	_auto_target()
+	if pending_blow > 0:  # waiting for the second blow's target
+		return
 	var stuck: bool = not card.any(func(x): return not x.used and preview(x) >= 0) and not can_roll()
 	if free_dice().is_empty() or stuck:  # every die used, or nothing more to make and no rolls left
 		end_turn()
@@ -984,7 +1017,7 @@ func rewards(kind: String) -> Array:
 	new_charms.shuffle()
 	var gear_left: Array = class_gear().filter(func(g): return not owned.has(g))
 	gear_left.shuffle()
-	var ovs: Array = Data.OVERLAYS.keys().filter(func(o): return overlays.get(_overlay_key(o), "") != o)
+	var ovs: Array = Data.OVERLAYS.keys().filter(func(o): return overlays.get(_overlay_key(o), "") != o and _changes_something(o))
 	ovs.shuffle()
 	var out := []
 	match kind:
@@ -1060,6 +1093,19 @@ func preview_card(find: String) -> Array:
 func class_gear() -> Array:
 	var holds: Array = Data.CLASSES.fighter.holds
 	return Data.GEAR.keys().filter(func(g): return Data.GEAR[g].slot in holds)
+
+
+## Whether an overlay card would change its row as you are (Sweeping on a
+## row that already hits the front row wouldn't).
+func _changes_something(o: String) -> bool:
+	var ov: Dictionary = Data.OVERLAYS[o]
+	if ov.has("adds"):
+		return true
+	var now: Array = Rules.card_for(gear, upgraded, overlays).filter(func(e): return e.id == ov.row)
+	if now.is_empty():
+		return true
+	var d: Dictionary = now[0].def
+	return int(ov.get("add", 0)) != 0 or float(ov.get("mult", 0.0)) != 0.0 or ov.has("also") or ov.get("target", d.get("target", "one")) != d.get("target", "one")
 
 
 ## Where an overlay card goes: its row, or (a special row) its own place.
