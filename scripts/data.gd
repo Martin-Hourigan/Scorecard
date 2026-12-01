@@ -42,7 +42,27 @@ const STANDARD := {
 ## A class: its rows, and what it can hold - the fighter one-handed weapons
 ## (right hand), shields (left), and accessories.
 const CLASSES := {"fighter": {"name": "Fighter", "rows": STANDARD, "holds": ["weapon", "shield", "accessory"]}}
-const TARGET_TEXT := {"front": "FRONT ROW", "pierce": "PIERCES"}
+const TARGET_TEXT := {"front": "SWEEP", "pierce": "PIERCE"}
+## The names for what things do, and what each means (OPTIONS > KEYWORDS).
+const KEYWORDS := [
+	["TARGET", "THE ENEMY YOU PICKED"],
+	["SWEEP", "HITS THE WHOLE FRONT ROW"],
+	["PIERCE", "HITS THE TARGET AND THE ONE BEHIND"],
+	["SPLIT", "TWO BLOWS: TAP A TARGET FOR EACH"],
+	["ALWAYS", "NEVER CROSSED OUT"],
+	["BLOCK", "SOAKS UP HITS TILL YOUR NEXT TURN"],
+	["THORNS", "HIT IT AND YOU TAKE DAMAGE TOO"],
+	["POISON", "LOSE IT EACH TURN THEN 1 LESS"],
+	["FREEZE", "DICE STUCK ON 1 NEXT TURN"],
+	["SEAL", "BOXES SHUT NEXT TURN"],
+	["STEAL ROLL", "ONE ROLL LESS NEXT TURN"],
+	["GROW", "ITS HITS GET STRONGER"],
+	["RALLY", "THE OTHERS HIT HARDER"],
+	["SHIELD", "THE OTHERS BLOCK"],
+	["SUMMON", "ONE MORE JOINS THE FIGHT"],
+	["RAGE", "AT HALF HEALTH: NEW MOVES"],
+	["FLEE", "RUNS OFF WITH YOUR GOLD"],
+]
 
 ## Rows some special equipment adds to the card.
 const EXTRA := {

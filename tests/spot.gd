@@ -988,10 +988,10 @@ func _tips() -> void:
 	g.tap_box("four")  # not rolled yet: just a tip
 	check(g.tip == "row:four" and g.selected == "", "a row tapped before rolling: what it does, said")
 	var words: Array = g.hud.row_tip(g._entry("two_pair")).map(func(l): return l[0])
-	check(words.any(func(w): return w.begins_with("TWO BLOWS")), "  two blows: said in words", str(words))
+	check(words.any(func(w): return w.ends_with("SPLIT")), "  two blows: SPLIT", str(words))
 	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
 	words = g.hud.row_tip(g._entry("four")).map(func(l): return l[0])
-	check(words.any(func(w): return w.begins_with("SWEEPS")), "  sweeping: hits every enemy in the front row", str(words))
+	check(words.any(func(w): return w.ends_with("SWEEP")), "  sweeping: SWEEP", str(words))
 	g.hud._input(_touch(Vector2(2, 2), true))
 	check(g.tip == "", "  the next tap clears it")
 

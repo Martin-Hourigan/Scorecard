@@ -538,10 +538,10 @@ func _draw_card() -> void:
 		elif rolled:
 			var n: int = game.preview(e)
 			_text_right(right, _amount_text(e.def, n) if n >= 0 else "-", Pal.RED if n >= 0 else Pal.PENCIL)
-		_effect_icon(Vector2(rc.end.x - 10, y + 8), e.def.effect, Pal.PENCIL)
+		_effect_icon(Vector2(rc.end.x - 10, y + 8), e.def.effect)
 		var also_x := rc.end.x - 17 - (7 if e.def.get("target", "one") != "one" else 0)
 		for k in e.def.get("also", {}):  # and what else it does, smaller sign beside
-			_effect_icon(Vector2(also_x, y + 8), k, Pal.PENCIL.lightened(0.2))
+			_effect_icon(Vector2(also_x, y + 8), k)
 			also_x -= 7
 		match e.def.get("target", "one"):  # hits a row: three dots; goes through: an arrow
 			"front":
@@ -655,17 +655,29 @@ func _die_colour(d) -> Color:
 
 
 ## A tiny sign of what a box does: a blade, a shield, a cross.
-func _effect_icon(at: Vector2, effect: String, col: Color) -> void:
+func _effect_icon(at: Vector2, effect: String, col := Color(0, 0, 0, 0)) -> void:
+	if col.a == 0.0:  # its own colour: orange sword, blue shield, red heart
+		col = EFFECT_COLOR.get(effect, Pal.PENCIL)
 	match effect:
-		"damage":
-			for k in 5:
-				draw_rect(Rect2(at + Vector2(k, 4 - k), Vector2.ONE), col)
+		"damage":  # a sword
+			for k in 4:
+				draw_rect(Rect2(at + Vector2(k + 1, 3 - k), Vector2.ONE), col)
+			draw_rect(Rect2(at + Vector2(0, 3), Vector2(3, 1)), col)
+			draw_rect(Rect2(at + Vector2(1, 2), Vector2(1, 3)), col)
 		"block":
 			draw_rect(Rect2(at + Vector2(0, 0), Vector2(5, 3)), col)
 			draw_rect(Rect2(at + Vector2(1, 3), Vector2(3, 1)), col)
 			draw_rect(Rect2(at + Vector2(2, 4), Vector2(1, 1)), col)
-		"heal":
+		"heal":  # a heart
+			draw_rect(Rect2(at + Vector2(0, 0), Vector2(2, 1)), col)
+			draw_rect(Rect2(at + Vector2(3, 0), Vector2(2, 1)), col)
+			draw_rect(Rect2(at + Vector2(0, 1), Vector2(5, 2)), col)
+			draw_rect(Rect2(at + Vector2(1, 3), Vector2(3, 1)), col)
+			draw_rect(Rect2(at + Vector2(2, 4), Vector2(1, 1)), col)
+		"buff":
 			draw_rect(Rect2(at + Vector2(2, 0), Vector2(1, 5)), col)
+			draw_rect(Rect2(at + Vector2(0, 2), Vector2(5, 1)), col)
+		"debuff":
 			draw_rect(Rect2(at + Vector2(0, 2), Vector2(5, 1)), col)
 
 
@@ -942,9 +954,9 @@ func item_lines(item: String, plus := false) -> Array:
 		else:  # changes it to something else
 			r.merge(it.rows[need], true)
 			out.append(["  " + r.name.to_upper(), _ink_of(item)])
-			out.append(["   " + _how_much(r) + (" " + Data.TARGET_TEXT[r.target] if Data.TARGET_TEXT.has(r.get("target", "")) else ""), _ink_of(item)])
+			out.append(["  " + _how_much(r) + _keyword_of(r), _ink_of(item), false, r.effect])
 			for k in r.get("also", {}):
-				out.append(["   +%s %d" % [_also_word(k), r.also[k]], _ink_of(item)])
+				out.append(["  +%d" % r.also[k], _ink_of(item), false, k])
 	if it.has("dice"):
 		out.append(["A D%d IS A D%d" % it.dice, _ink_of(item)])
 	if it.has("add_die"):
@@ -977,15 +989,26 @@ func upgrade_lines(item: String) -> Array:
 	return out
 
 
-## Lines of words down from `at`; a third true: struck through.
+## Lines of words down from `at`: [text, colour, struck through?, sign].
 func _draw_lines(at: Vector2, lines: Array) -> void:
 	var y := at.y
 	for line in lines:
-		_text(Vector2(at.x, y), line[0], line[1])
-		if line.size() > 2 and line[2]:
-			var lead := Pal.width(line[0]) - Pal.width(line[0].strip_edges(true, false))  # past the indent
-			draw_rect(Rect2(at.x + lead - 1, y + 2, Pal.width(line[0]) - lead + 1, 1), line[1])
+		_line(Vector2(at.x, y), line)
 		y += 7
+
+
+## One line: its sign first (orange sword, blue shield, red heart), the words
+## after; struck through if so.
+func _line(at: Vector2, line: Array) -> void:
+	var x := at.x
+	var lead_text: String = line[0]
+	var pad := Pal.width(lead_text) - Pal.width(lead_text.strip_edges(true, false))
+	if line.size() > 3 and line[3] != "":
+		_effect_icon(Vector2(x + pad, at.y), line[3])
+		x += 7
+	_text(Vector2(x, at.y), line[0], line[1])
+	if line.size() > 2 and line[2]:
+		draw_rect(Rect2(x + pad - 1, at.y + 2, Pal.width(line[0]) - pad + 1, 1), line[1])
 
 
 ## A die find's name: "die:8" a d8, "die:2" a coin.
@@ -1004,26 +1027,34 @@ func overlay_lines(o: String) -> Array:
 		var r: Dictionary = ov.adds
 		out.append(["NEW ROW", Pal.PENCIL])
 		out.append([Data.need_text(r.need), ink])
-		out.append([_how_much(r) + " " + {"damage": "HIT", "block": "BLOCK", "heal": "HEAL"}[r.effect], ink])
-		if Data.TARGET_TEXT.has(r.get("target", "")):
-			out.append([Data.TARGET_TEXT[r.target], ink])
+		out.append([_how_much(r) + _keyword_of(r), ink, false, r.effect])
 		for k in r.get("also", {}):
-			out.append(["+%s %d" % [_also_word(k), r.also[k]], ink])
+			out.append(["+%d" % r.also[k], ink, false, k])
 		return out
 	out.append([Data.need_text(ov.row), Pal.PENCIL])
 	var now: Array = game.card.filter(func(x): return x.id == ov.row)  # the row as what you hold makes it
 	out.append([(now[0].def.name if not now.is_empty() else Data.STANDARD[ov.row].name).to_upper(), Pal.PENCIL])
+	var row_effect: String = now[0].def.effect if not now.is_empty() else Data.STANDARD[ov.row].effect
 	if int(ov.get("add", 0)) != 0:
-		out.append(["+%d" % ov.add, ink])
+		out.append(["+%d" % ov.add, ink, false, row_effect])
 	if float(ov.get("mult", 0.0)) != 0.0:
-		out.append(["+X%s" % ov.mult, ink])
+		out.append(["+X%s" % ov.mult, ink, false, row_effect])
 	if ov.has("target"):
 		out.append([Data.TARGET_TEXT[ov.target], ink])
 	for k in ov.get("also", {}):
-		out.append(["+%s %d" % [_also_word(k), ov.also[k]], ink])
+		out.append(["+%d" % ov.also[k], ink, false, k])
 	if game.overlays.has(ov.row) and game.overlays[ov.row] != o:
 		out.append(["(REPLACES " + Data.OVERLAYS[game.overlays[ov.row]].name.to_upper() + ")", Pal.PENCIL])
 	return out
+
+
+## " SWEEP", " PIERCE", " SPLIT" - the name for who it hits (or "").
+func _keyword_of(d: Dictionary) -> String:
+	if d.get("split", false):
+		return " SPLIT"
+	if Data.TARGET_TEXT.has(d.get("target", "")):
+		return " " + Data.TARGET_TEXT[d.target]
+	return ""
 
 
 func _also_word(k: String) -> String:
@@ -1093,9 +1124,7 @@ func _draw_finds() -> void:
 			_text_mid(r.get_center().x, y, "FOR THE RUN", Pal.PENCIL)
 			continue
 		draw_rect(Rect2(r.position.x + 4, r.position.y + 2, r.size.x - 8, 2), _color_of(f))
-		for line in item_lines(f):
-			_text(Vector2(r.position.x + 3, y), line[0], line[1])
-			y += 7
+		_draw_lines(Vector2(r.position.x + 3, y), item_lines(f))
 
 
 # ── The equip screen ───────────────────────────────────────────────────────────
@@ -1184,9 +1213,7 @@ func _draw_equip() -> void:
 		var y: float = r.detail.position.y
 		_text(Vector2(r.detail.position.x, y), _name_of(shown).to_upper(), _ink_of(shown))
 		y += 9
-		for line in item_lines(shown):
-			_text(Vector2(r.detail.position.x, y), line[0], line[1])
-			y += 7
+		_draw_lines(Vector2(r.detail.position.x, y), item_lines(shown))
 	draw_rect(r.done, Pal.PAPER_DARK)
 	draw_rect(r.done, Pal.INK, false, 1.0)
 	_text_mid(r.done.get_center().x, r.done.position.y + 3, "DONE", Pal.INK)
@@ -1429,9 +1456,7 @@ func _draw_shop() -> void:
 		if what.begins_with("up:"):
 			_draw_lines(Vector2(r.detail.position.x, y), upgrade_lines(what.substr(3)))
 		elif Data.GEAR.has(what) or Data.CHARMS.has(what) or Data.OVERLAYS.has(what):
-			for line in item_lines(what):
-				_text(Vector2(r.detail.position.x, y), line[0], line[1])
-				y += 7
+			_draw_lines(Vector2(r.detail.position.x, y), item_lines(what))
 		elif what.begins_with("die:"):
 			_text(Vector2(r.detail.position.x, y), "+" + _die_name(what).to_upper() + " FOR THE RUN", Pal.PENCIL)
 		else:
@@ -1757,6 +1782,10 @@ func stat_lines(e: Dictionary) -> Array:
 
 
 const BLUE := Color(0.3, 0.45, 0.65)
+## The three effects' colours and signs: an orange sword (damage), a blue
+## shield (block), a red heart (heal).
+const DMG := Color(0.88, 0.48, 0.12)
+const EFFECT_COLOR := {"damage": DMG, "block": Color(0.3, 0.45, 0.65), "heal": Color(0.8, 0.18, 0.18)}
 ## What the stranger moves mean, for an enemy's big card.
 const MOVE_MEANS := {
 	"grow": "GROWS: ITS HITS GET STRONGER",
@@ -1784,13 +1813,13 @@ const GREY := Color(0.42, 0.4, 0.38)
 func move_word(e: Dictionary, m: Array) -> Array:
 	match m[0]:
 		"attack":
-			return ["HITS %d" % (m[1] + e.get("grow", 0)) + (" X%d" % m[2] if m.size() > 2 else ""), Pal.RED.darkened(0.2)]
+			return ["HITS %d" % (m[1] + e.get("grow", 0)) + (" X%d" % m[2] if m.size() > 2 else ""), DMG.darkened(0.25)]
 		"block":
 			return ["BLOCKS %d" % m[1], BLUE.darkened(0.2)]
 		"grow":
 			return ["GROWS %d" % m[1], PURPLE.darkened(0.2)]
 		"heal":
-			return ["HEALS %d" % m[1], GREEN.darkened(0.2)]
+			return ["HEALS %d" % m[1], Color(0.8, 0.18, 0.18)]
 		"rally":
 			return ["RALLY +%d" % m[1], PURPLE.darkened(0.2)]
 		"shield":
@@ -1848,10 +1877,10 @@ func _intent_badge(r: Rect2, i: int) -> void:
 
 ## 7x7 signs for the intent tags.
 const BIG_ICONS := {
-	"attack": [".....##", "....###", "...###.", "#.###..", ".###...", ".##....", "#.#...."],
+	"attack": ["......#", ".....#.", "....#..", "#..#...", ".##....", ".##....", "#..#..."],
 	"block": ["#######", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
-	"grow": ["...#...", "..###..", ".#####.", "#######", "..###..", "..###..", "..###.."],
-	"heal": ["..###..", "..###..", "#######", "#######", "#######", "..###..", "..###.."],
+	"grow": ["..###..", "..###..", "#######", "#######", "#######", "..###..", "..###.."],
+	"heal": [".##.##.", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
 	"poison": ["...#...", "..###..", "..###..", ".#####.", ".#####.", ".#####.", "..###.."],
 	"freeze": ["#..#..#", ".#.#.#.", "..###..", "#######", "..###..", ".#.#.#.", "#..#..#"],
 	"seal": ["##...##", "###.###", ".#####.", "..###..", ".#####.", "###.###", "##...##"],
@@ -2263,26 +2292,30 @@ func _draw_cog() -> void:
 
 func options_rects() -> Dictionary:
 	var m := _mid()
-	var sheet := Rect2(m.x - 70, m.y - 64, 140, 132)
+	var sheet := Rect2(m.x - 70, m.y - 64, 140, 150)
 	var in_run: bool = game.mode != "menu"
 	return {
 		"sheet": sheet,
 		"rotation": Rect2(m.x - 60, m.y - 38, 120, 14),
 		"auto": Rect2(m.x - 60, m.y - 18, 120, 14),
 		"fixed": Rect2(m.x - 60, m.y + 2, 120, 14),
-		"menu": Rect2(m.x - 60, m.y + 22, 120, 14) if in_run else Rect2(),
-		"back": Rect2(m.x - 30, m.y + 46, 60, 14),
+		"keywords": Rect2(m.x - 60, m.y + 22, 120, 14),
+		"menu": Rect2(m.x - 60, m.y + 42, 120, 14) if in_run else Rect2(),
+		"back": Rect2(m.x - 30, m.y + 64, 60, 14),
 	}
 
 
 func _draw_options() -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(game.L.size)), Color(0, 0, 0, 0.45))
+	if game.keywords_open:
+		_draw_keywords()
+		return
 	var r := options_rects()
 	_paper(r.sheet)
 	_text_mid(r.sheet.get_center().x, r.sheet.position.y + 6, "OPTIONS", Pal.INK)
 	draw_rect(Rect2(r.sheet.position.x + 6, r.sheet.position.y + 14, r.sheet.size.x - 12, 1), Pal.INK)
 	var labels := {"rotation": "ROTATION: " + game.rotation.to_upper(), "auto": "AUTO CARD: " + ("ON" if game.auto_card else "OFF"),
-		"fixed": "FIXED AMOUNTS: " + ("ON" if game.fixed_amounts else "OFF"),
+		"fixed": "FIXED AMOUNTS: " + ("ON" if game.fixed_amounts else "OFF"), "keywords": "KEYWORDS",
 		"menu": "QUIT TO MENU", "back": "BACK"}
 	for k in labels:
 		var b: Rect2 = r[k]
@@ -2302,9 +2335,15 @@ func _options_input(e: InputEvent) -> bool:
 			get_viewport().set_input_as_handled()
 			return true
 		return false
+	if e is InputEventScreenTouch and e.pressed and game.keywords_open:  # any tap: back to the options
+		game.keywords_open = false
+		get_viewport().set_input_as_handled()
+		return true
 	if e is InputEventScreenTouch and e.pressed:
 		var r := options_rects()
-		if r.rotation.has_point(e.position):
+		if r.keywords.has_point(e.position):
+			game.keywords_open = true
+		elif r.rotation.has_point(e.position):
 			game.next_rotation()
 		elif r.auto.has_point(e.position):
 			game.toggle_auto_card()
@@ -2363,38 +2402,14 @@ func row_tip(e: Dictionary) -> Array:
 	out.append([d.name.to_upper() + ("  - " + whose if whose != "" else ""), Pal.INK])
 	out.append(["NEEDS: " + Data.need_text(d.need), Pal.PENCIL])
 	var how := _tip_amount(d)
-	match d.effect:
-		"damage":
-			if d.get("split", false) and Rules.fixed_amount(d) >= 0:
-				out.append(["TWO BLOWS OF %d EACH." % (Rules.fixed_amount(d) / 2), Pal.RED.darkened(0.2)])
-			elif d.get("split", false):
-				out.append(["TWO BLOWS: THE DICE ADDED", Pal.RED.darkened(0.2)])
-				out.append(["HALVED +%d EACH." % int(d.add), Pal.RED.darkened(0.2)])
-				out.append(["TAP WHO EACH HITS: TWO", Pal.RED.darkened(0.2)])
-				out.append(["ENEMIES OR ONE TWICE.", Pal.RED.darkened(0.2)])
-			else:
-				out.append(["HITS FOR " + how, Pal.RED.darkened(0.2)])
-			match d.get("target", "one"):
-				"front":
-					out.append(["SWEEPS: HITS EVERY ENEMY", Pal.RED.darkened(0.2)])
-					out.append(["IN THE FRONT ROW.", Pal.RED.darkened(0.2)])
-				"pierce":
-					out.append(["PIERCES: THE ONE PICKED", Pal.RED.darkened(0.2)])
-					out.append(["AND THE ONE BEHIND IT.", Pal.RED.darkened(0.2)])
-				_:
-					if not d.get("split", false):
-						out.append(["THE ENEMY PICKED.", Pal.RED.darkened(0.2)])
-		"block":
-			out.append(["BLOCKS " + how + ":", BLUE.darkened(0.2)])
-			out.append(["SOAKS UP HITS TILL", BLUE.darkened(0.2)])
-			out.append(["YOUR NEXT TURN.", BLUE.darkened(0.2)])
-		"heal":
-			out.append(["HEALS YOU " + how, GREEN.darkened(0.2)])
+	var who := ""
+	if d.effect == "damage":
+		who = _keyword_of(d) if _keyword_of(d) != "" else " TARGET"
+	out.append([how + who, EFFECT_COLOR[d.effect].darkened(0.2), false, d.effect])
 	for k in d.get("also", {}):
-		out.append(["ALSO " + {"block": "BLOCKS", "heal": "HEALS YOU", "damage": "HITS THE PICKED FOR"}[k] + " %d" % d.also[k], Pal.INK])
+		out.append(["+%d" % d.also[k] + (" TARGET" if k == "damage" else ""), EFFECT_COLOR[k].darkened(0.2), false, k])
 	if d.get("always", false):
-		out.append(["ALWAYS THERE: NEVER", Pal.PENCIL])
-		out.append(["CROSSED OUT.", Pal.PENCIL])
+		out.append(["ALWAYS", Pal.PENCIL])
 	return out
 
 
@@ -2402,7 +2417,9 @@ func row_tip(e: Dictionary) -> Array:
 func _tip_amount(d: Dictionary) -> String:
 	var fx := Rules.fixed_amount(d)
 	if fx >= 0:
-		return str(fx) + (" IN ALL" if d.get("split", false) else "")
+		return ("%dX2" % (fx / 2)) if d.get("split", false) else str(fx)
+	if d.get("split", false):
+		return "THE DICE HALVED +%d X2" % int(d.add)
 	var m := float(d.mult)
 	var a := int(d.add)
 	if m == 0.0:
@@ -2422,13 +2439,10 @@ func _draw_tip() -> void:
 	var near := Rect2()
 	if game.tip == "you":
 		near = game.L.you
-		lines.append(["YOUR HEALTH %d/%d" % [game.hp, game.max_hp], Pal.RED.darkened(0.2)])
-		lines.append(["BLOCK %d: SOAKS UP HITS" % game.block, BLUE.darkened(0.2)])
-		lines.append(["TILL YOUR NEXT TURN.", BLUE.darkened(0.2)])
+		lines.append(["HEALTH %d/%d" % [game.hp, game.max_hp], Pal.RED.darkened(0.2), false, "heal"])
+		lines.append(["BLOCK %d" % game.block, BLUE.darkened(0.2), false, "block"])
 		if game.poison > 0:
-			lines.append(["POISON %d: LOSE %d AT" % [game.poison, game.poison], VENOM.darkened(0.3)])
-			lines.append(["YOUR TURN'S START", VENOM.darkened(0.3)])
-			lines.append(["THEN 1 LESS.", VENOM.darkened(0.3)])
+			lines.append(["POISON %d" % game.poison, VENOM.darkened(0.3)])
 		lines.append(["GOLD %d" % game.gold, Pal.GOLD.darkened(0.35)])
 	elif game.tip.begins_with("charm:"):
 		var c: String = game.tip.substr(6)
@@ -2449,7 +2463,7 @@ func _draw_tip() -> void:
 		return
 	var w := 0
 	for l in lines:
-		w = maxi(w, Pal.width(l[0]))
+		w = maxi(w, Pal.width(l[0]) + (7 if l.size() > 3 and l[3] != "" else 0))
 	var size := Vector2(w + 8, lines.size() * 7 + 6)
 	var screen := Vector2(game.L.size)
 	var at := Vector2(near.position.x, near.position.y - size.y - 3)  # above it...
@@ -2463,5 +2477,22 @@ func _draw_tip() -> void:
 	draw_rect(Rect2(box.position + Vector2(2, 2), box.size), Pal.SHADOW)
 	_paper(box)
 	draw_rect(box, Pal.INK, false, 1.0)
-	for k in lines.size():
-		_text(box.position + Vector2(4, 4 + k * 7), lines[k][0], lines[k][1])
+	_draw_lines(box.position + Vector2(4, 4), lines)
+
+
+## OPTIONS > KEYWORDS: each name and what it means, a line each.
+func _draw_keywords() -> void:
+	var size := Vector2(game.L.size)
+	var list: Array = Data.KEYWORDS
+	var w := 0.0
+	for k in list:
+		w = maxf(w, Pal.width(k[1]))
+	var sheet := Rect2(0, 0, minf(size.x - 6, w + 58), list.size() * 9 + 24)
+	sheet.position = ((size - sheet.size) * 0.5).round()
+	_paper(sheet)
+	_text_mid(sheet.get_center().x, sheet.position.y + 5, "KEYWORDS", Pal.INK)
+	draw_rect(Rect2(sheet.position.x + 5, sheet.position.y + 13, sheet.size.x - 10, 1), Pal.INK)
+	for i in list.size():
+		var y: float = sheet.position.y + 18 + i * 9
+		_text(Vector2(sheet.position.x + 5, y), list[i][0], Pal.RED.darkened(0.25))
+		_text(Vector2(sheet.position.x + 50, y), list[i][1], Pal.PENCIL)
