@@ -64,6 +64,8 @@ func stage_bottom() -> float:
 func _input(e: InputEvent) -> void:
 	if face_of >= 0:
 		return
+	if e is InputEventScreenTouch and e.pressed and game.tip != "" and not game.options_open:
+		game.tip = ""  # a tip shown: any tap clears it (and still does what it does)
 	if game.pending_blow > 0 and game.mode == "fight" and e is InputEventScreenTouch:
 		if e.pressed:  # the second blow lands on the one touched (else the one picked)
 			game.land_blow(enemy_at(e.position))
@@ -371,6 +373,13 @@ func tap(p: Vector2) -> void:
 				else:
 					game.end_turn()
 				return
+			if game.L.you.has_point(p):
+				game.tip = "you"
+				return
+			var ch := charm_at(p)
+			if ch != "":
+				game.tip = "charm:" + ch
+				return
 			var d = game.table.die_at(p)
 			if d != null:
 				game.toggle_keep(d)
@@ -460,6 +469,8 @@ func _draw() -> void:
 	_draw_anims()
 	if game.pending_blow > 0 and game.mode == "fight":
 		_draw_pending_blow()
+	if game.mode == "fight":
+		_draw_tip()
 	if game.expanded >= 0 and game.alive(game.expanded):
 		_draw_expanded(game.expanded)
 	if game.mode == "fight" and not game.all_in_view:
@@ -1736,6 +1747,19 @@ func stat_lines(e: Dictionary) -> Array:
 
 
 const BLUE := Color(0.3, 0.45, 0.65)
+## What the stranger moves mean, for an enemy's big card.
+const MOVE_MEANS := {
+	"grow": "GROWS: ITS HITS GET STRONGER",
+	"heal": "HEALS: THE MOST HURT OF THEM",
+	"rally": "RALLY: THE OTHERS HIT HARDER",
+	"shield": "SHIELDS: THE OTHERS BLOCK",
+	"summon": "SUMMONS: ONE MORE JOINS",
+	"poison": "POISON: YOU LOSE IT EACH TURN",
+	"freeze": "FREEZE: DICE STUCK ON 1",
+	"steal": "STEAL ROLL: ONE LESS NEXT TURN",
+	"seal": "SEALS: BOXES SHUT NEXT TURN",
+	"flee": "FLEES: OFF WITH YOUR GOLD",
+}
 const PURPLE := Color(0.55, 0.35, 0.6)
 const GREEN := Color(0.35, 0.6, 0.3)
 const VENOM := Color(0.45, 0.6, 0.15)
@@ -2059,11 +2083,19 @@ func _draw_expanded(i: int) -> void:
 		y += 8
 	y += 2
 	if e.def.has("thorns"):
-		_text(Vector2(x, y), "THORNS %d" % e.def.thorns, Pal.RED.darkened(0.3))
+		_text(Vector2(x, y), "THORNS %d: HIT IT, TAKE %d" % [e.def.thorns, e.def.thorns], Pal.RED.darkened(0.3))
 		y += 8
 	if e.def.has("rage") and not e.raged:
 		_text(Vector2(x, y), "AT HALF HEALTH IT RAGES", Pal.RED.darkened(0.3))
 		y += 8
+	var said := []
+	for m in moves:  # what its stranger moves mean
+		var mk: String = m[0]
+		if mk in said or not MOVE_MEANS.has(mk):
+			continue
+		said.append(mk)
+		_text(Vector2(x, y), MOVE_MEANS[mk], Pal.PENCIL)
+		y += 7
 	if e.grow > 0:
 		_text(Vector2(x, y), "GROWN +%d" % e.grow, PURPLE.darkened(0.2))
 		y += 8
@@ -2286,3 +2318,131 @@ func _draw_pending_blow() -> void:
 	draw_rect(b, Pal.RED, false, 1.0)
 	_big_icon(b.position + Vector2(3, 4), "attack", Pal.RED.lightened(0.35))
 	_text(b.position + Vector2(12, 3), num, Pal.PAPER, 2)
+
+
+# ── Tips: what a thing does, in words ──────────────────────────────────────────
+# A row picked (or tapped before rolling), a charm, your health: a note
+# beside it saying what it does. The next tap clears it.
+
+## The charm token at a point (in a fight), or "".
+func charm_at(p: Vector2) -> String:
+	var at: Vector2 = game.L.charms
+	var step: Vector2 = game.L.charms_step
+	var wrap: int = game.L.charms_wrap
+	var across := Vector2(step.y, step.x)
+	for i in game.charms.size():
+		var c: Vector2 = at + step * (i % wrap) + across * (i / wrap) + Vector2(0, shift_at(at.y))
+		if c.distance_to(p) <= 6.0:
+			return game.charms[i]
+	return ""
+
+
+## What a row on the scorecard does, in words.
+func row_tip(e: Dictionary) -> Array:
+	var d: Dictionary = e.def
+	var out := []
+	var whose := ""
+	if e.get("item", "") != "":
+		whose = Data.GEAR[e.item].name.to_upper()
+	if e.get("overlay", "") != "":
+		whose += (" + " if whose != "" else "") + Data.OVERLAYS[e.overlay].name.to_upper()
+	out.append([d.name.to_upper() + ("  - " + whose if whose != "" else ""), Pal.INK])
+	out.append(["NEEDS: " + Data.need_text(d.need), Pal.PENCIL])
+	var how := _tip_amount(d)
+	match d.effect:
+		"damage":
+			if d.get("split", false):
+				out.append(["TWO BLOWS: THE DICE ADDED", Pal.RED.darkened(0.2)])
+				out.append(["HALVED +%d EACH." % int(d.add), Pal.RED.darkened(0.2)])
+				out.append(["TAP WHO THE SECOND HITS:", Pal.RED.darkened(0.2)])
+				out.append(["ANOTHER OR THE SAME ONE.", Pal.RED.darkened(0.2)])
+			else:
+				out.append(["HITS FOR " + how, Pal.RED.darkened(0.2)])
+			match d.get("target", "one"):
+				"front":
+					out.append(["SWEEPS: HITS EVERY ENEMY", Pal.RED.darkened(0.2)])
+					out.append(["IN THE FRONT ROW.", Pal.RED.darkened(0.2)])
+				"pierce":
+					out.append(["PIERCES: THE ONE PICKED", Pal.RED.darkened(0.2)])
+					out.append(["AND THE ONE BEHIND IT.", Pal.RED.darkened(0.2)])
+				_:
+					if not d.get("split", false):
+						out.append(["THE ENEMY PICKED.", Pal.RED.darkened(0.2)])
+		"block":
+			out.append(["BLOCKS " + how + ":", BLUE.darkened(0.2)])
+			out.append(["SOAKS UP HITS TILL", BLUE.darkened(0.2)])
+			out.append(["YOUR NEXT TURN.", BLUE.darkened(0.2)])
+		"heal":
+			out.append(["HEALS YOU " + how, GREEN.darkened(0.2)])
+	for k in d.get("also", {}):
+		out.append(["ALSO " + {"block": "BLOCKS", "heal": "HEALS YOU", "damage": "HITS THE PICKED FOR"}[k] + " %d" % d.also[k], Pal.INK])
+	if d.get("always", false):
+		out.append(["ALWAYS THERE: NEVER", Pal.PENCIL])
+		out.append(["CROSSED OUT.", Pal.PENCIL])
+	return out
+
+
+## How much a row does, in words: "18", "THE DICE X2 +3", "THE DICE +4".
+func _tip_amount(d: Dictionary) -> String:
+	var m := float(d.mult)
+	var a := int(d.add)
+	if m == 0.0:
+		return str(a)
+	var t := "THE DICE"
+	if m != 1.0:
+		t += " X" + (str(int(m)) if m == floorf(m) else str(m))
+	if a != 0:
+		t += " +%d" % a
+	return t
+
+
+func _draw_tip() -> void:
+	if game.tip == "" and game.selected == "":
+		return
+	var lines := []
+	var near := Rect2()
+	if game.tip == "you":
+		near = game.L.you
+		lines.append(["YOUR HEALTH %d/%d" % [game.hp, game.max_hp], Pal.RED.darkened(0.2)])
+		lines.append(["BLOCK %d: SOAKS UP HITS" % game.block, BLUE.darkened(0.2)])
+		lines.append(["TILL YOUR NEXT TURN.", BLUE.darkened(0.2)])
+		if game.poison > 0:
+			lines.append(["POISON %d: LOSE %d AT" % [game.poison, game.poison], VENOM.darkened(0.3)])
+			lines.append(["YOUR TURN'S START", VENOM.darkened(0.3)])
+			lines.append(["THEN 1 LESS.", VENOM.darkened(0.3)])
+		lines.append(["GOLD %d" % game.gold, Pal.GOLD.darkened(0.35)])
+	elif game.tip.begins_with("charm:"):
+		var c: String = game.tip.substr(6)
+		near = Rect2(game.L.charms - Vector2(5, 5), Vector2(10, 10))
+		lines.append([Data.CHARMS[c].name.to_upper(), Pal.INK])
+		for l in Data.CHARMS[c].lines:
+			lines.append([l, Data.CHARMS[c].color.darkened(0.45)])
+	else:
+		var id: String = game.tip.substr(4) if game.tip.begins_with("row:") else game.selected
+		for r in rows():
+			if r[0] == id:
+				near = r[1]
+		var e := _shown_entry(id)
+		if e.is_empty():
+			return
+		lines = row_tip(e)
+	if lines.is_empty():
+		return
+	var w := 0
+	for l in lines:
+		w = maxi(w, Pal.width(l[0]))
+	var size := Vector2(w + 8, lines.size() * 7 + 6)
+	var screen := Vector2(game.L.size)
+	var at := Vector2(near.position.x, near.position.y - size.y - 3)  # above it...
+	if at.y < 2:
+		at.y = near.end.y + 3  # ...or below
+	if not game.L.upright and near.position.x < 160:  # sideways, the card's at the left: beside it
+		at = Vector2(near.end.x + 4, near.position.y)
+	at.x = clampf(at.x, 2, screen.x - size.x - 2)
+	at.y = clampf(at.y, 2, screen.y - size.y - 2)
+	var box := Rect2(at.round(), size)
+	draw_rect(Rect2(box.position + Vector2(2, 2), box.size), Pal.SHADOW)
+	_paper(box)
+	draw_rect(box, Pal.INK, false, 1.0)
+	for k in lines.size():
+		_text(box.position + Vector2(4, 4 + k * 7), lines[k][0], lines[k][1])

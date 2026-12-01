@@ -381,6 +381,15 @@ heavy dice on velvet")
   cards that would change nothing (as you are) aren't offered. Map / cog
   buttons hidden (and dead) while an enemy's card is open.
 
+- TWO BLOWS (Martin's rule): the two pairs added, halved, +3 on each half -
+  6 6 1 1: 14, 7 each, 10 and 10 - split them or both on one.
+- TIPS (Martin asked for them): tap a scorecard row (before rolling; or the
+  row picked after) - a note says in words what it does (needs, hits for /
+  blocks / heals how much, sweeps the front row, pierces, two blows, also,
+  always there); tap your health (health, block, poison, gold) or a charm;
+  an enemy's big card says what its stranger moves mean (freeze, poison,
+  thorns...). The next tap clears a note.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

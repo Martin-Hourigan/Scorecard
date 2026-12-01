@@ -19,8 +19,8 @@ extends RefCounted
 ## target (damage): one (the one you pick), front (everyone in the front row
 ## - or the back row, once the front is down), pierce (the one you pick and
 ## the one behind it). Default one.
-## split: a hit for each pair (two pairs: two blows), add on each; the
-## second can go to the same one or another.
+## split: two blows - the dice added, halved, add on each; the second can go
+## to the same one or another.
 ## also: a second thing the box does as well - {"block": n} / {"heal": n} /
 ## {"damage": n} (to the one you pick).
 const LEFT := ["pair", "three", "four", "five", "two_pair", "any"]

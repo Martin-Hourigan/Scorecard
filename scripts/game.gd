@@ -86,6 +86,7 @@ var anims: Array = []  # [kind (lunge / slash / claw), enemy place (-1: you), ti
 const ANIM_TIME := 0.3
 const SWAP_SPEED := 6.0  # the view swaps in 1/this s
 var block := 0
+var tip := ""  # what's being explained: "row:<id>", "charm:<id>", "you" (a tap shows it, the next tap clears it)
 var pending_blow := 0  # two blows: the second, waiting for you to pick who it lands on
 var poison := 0  # you lose this at the start of your turn (then 1 less)
 var freeze_next := 0  # dice to start your next turn stuck on 1
@@ -680,6 +681,9 @@ func toggle_keep(d) -> void:
 ## A box tapped: the first tap picks it, the same one again uses it (if the
 ## dice left make its pattern).
 func tap_box(id: String) -> void:
+	if mode == "fight" and (not rolled or busy):  # nothing to use it with: just say what it does
+		tip = "" if tip == "row:" + id else "row:" + id
+		return
 	if mode != "fight" or busy or not rolled or table.state != "idle" or pending_blow > 0:
 		return
 	var entry := _entry(id)

@@ -40,6 +40,7 @@ func _run() -> void:
 	await _enemies()
 	await _moves()
 	await _acts()
+	await _tips()
 	await _options()
 	await _events_and_map()
 	await _all_in_view()
@@ -82,7 +83,7 @@ func _rules() -> void:
 	var laid := Rules.card_for({"left": "shield", "right": "sword", "accessory": ""}, [], {"three": "weighted", "odd_strike": "odd_strike"})
 	var three_row: Dictionary = laid.filter(func(e): return e.id == "three")[0]
 	check(three_row.def.add == 6 + 6 and three_row.overlay == "weighted", "an overlay card on its row: Slash +6", str(three_row.def.add))
-	check(Rules.blows(Data.STANDARD.two_pair, [5, 5, 2, 2, 1], 0) == [13, 7] and Rules.amount(Data.STANDARD.two_pair, [5, 5, 2, 2, 1], 0) == 20, "two blows: a hit for each pair, +3 each (5s: 13, 2s: 7)")
+	check(Rules.blows(Data.STANDARD.two_pair, [6, 6, 1, 1, 3], 0) == [10, 10] and Rules.amount(Data.STANDARD.two_pair, [6, 6, 1, 1, 3], 0) == 20, "two blows: 6 6 1 1 added, halved, +3 each: 10 and 10")
 	check(laid.any(func(e): return e.id == "odd_strike" and e.side == "bottom"), "  a special one: a new row along the bottom")
 	check(Rules.base("set:1,3,5", [5, 1, 2, 3, 6], 0) == 9 and Rules.base("set:1,3,5", [1, 1, 3, 4, 6], 0) == -1 and Rules.base("set:5,6", [6, 5, 5], 0) == 11, "  exact numbers: 1 3 5 (and not without the 5)")
 	check(by.two_pair.item == "" and by.two_pair.def.name == Data.STANDARD.two_pair.name, "  rows nothing changes stay standard")
@@ -642,9 +643,9 @@ func _enemies() -> void:
 	g.roll()
 	g.tap_box("two_pair")
 	g.tap_box("two_pair")
-	check(g.enemies[0].hp == 50 - 13 and g.pending_blow == 7 and not g.can_end_turn(), "two blows: the first (5s, 13) on the picked rat, the second waits", "%d %d" % [g.enemies[0].hp, g.pending_blow])
+	check(g.enemies[0].hp == 50 - 10 and g.pending_blow == 10 and not g.can_end_turn(), "two blows: the first (14 halved +3: 10) on the picked rat, the second waits", "%d %d" % [g.enemies[0].hp, g.pending_blow])
 	g.land_blow(2)
-	check(g.enemies[2].hp == 50 - 7 and g.pending_blow == 0, "  ...and lands on the other rat")
+	check(g.enemies[2].hp == 50 - 10 and g.pending_blow == 0, "  ...and lands on the other rat")
 	for e in g.enemies:
 		if e != null:
 			e.move = 0
@@ -968,6 +969,21 @@ func _options() -> void:
 	check(not g.options_open and g.mode == "fight", "  BACK: the fight again")
 	g.all_in_view = false
 	g.set_layout(g.L.upright)
+
+
+func _tips() -> void:
+	g.new_run()
+	g._start_fight([["rat", 0], ["rat", 2]])
+	await frames(2)
+	g.tap_box("four")  # not rolled yet: just a tip
+	check(g.tip == "row:four" and g.selected == "", "a row tapped before rolling: what it does, said")
+	var words: Array = g.hud.row_tip(g._entry("two_pair")).map(func(l): return l[0])
+	check(words.any(func(w): return w.begins_with("TWO BLOWS")), "  two blows: said in words", str(words))
+	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
+	words = g.hud.row_tip(g._entry("four")).map(func(l): return l[0])
+	check(words.any(func(w): return w.begins_with("SWEEPS")), "  sweeping: hits every enemy in the front row", str(words))
+	g.hud._input(_touch(Vector2(2, 2), true))
+	check(g.tip == "", "  the next tap clears it")
 
 
 func _acts() -> void:
