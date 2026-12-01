@@ -335,6 +335,17 @@ heavy dice on velvet")
   MY CALLS: every overlay and its numbers, the new gear, the events and
   their numbers, ELITE_WEAPON 0.3, the new right-column rows.
 
+- LAID CARDS (Martin: "a full card that sits over the sections it's
+  altering ... like a physical overlay"): each thing you hold is ONE card on
+  the scorecard, reaching from the first row it changes to the last, with a
+  window cut over any row between that it leaves alone; it sticks out past
+  its rows (most on its outer side) with its name running sideways - up on
+  the left, down on the right. Overlay cards: a small card over their row,
+  on top, folded corner. Square, not tilted (tilting waits for real art).
+  Two blows moved to the bottom of the matching numbers (above Chance).
+- Upgrades (rest stop, shop) show the change: the line as it is now, struck
+  through in pencil, then what it becomes, marked > in red.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

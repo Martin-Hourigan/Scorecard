@@ -454,58 +454,65 @@ const HUD_SEAL := Color(0.6, 0.22, 0.15)
 
 
 ## The cards laid on the scorecard, like real cards on the page: one for
-## each thing you hold, over the rows it changes (rows side by side: one
-## card), and each overlay card over its own row, on top. Each a little
-## bigger than what it covers, with a shadow.
+## each thing you hold, reaching from the first row it changes to the last
+## (a window cut in it over any row between that it leaves alone), and each
+## overlay card over its own row, on top. A card sticks out past its rows,
+## most on its outer side, where its name runs - up on the left, down on the
+## right.
 func _draw_laid_cards() -> void:
 	var by_item := {}
+	var all_rows := []
 	for r in rows():
+		all_rows.append(r[1])
 		var e: Dictionary = game._entry(r[0])
 		if e.item != "":
 			if not by_item.has(e.item):
 				by_item[e.item] = []
 			by_item[e.item].append(r[1])
 	for item in by_item:
-		for rc in _merge_touching(by_item[item]):
-			_laid_card(rc, Data.GEAR[item].color, false)
+		_laid_card(by_item[item], Data.GEAR[item].color, Data.GEAR[item].name + ("+" if item in game.upgraded else ""), false, all_rows)
 	for r in rows():
 		var e: Dictionary = game._entry(r[0])
 		if e.get("overlay", "") != "":
-			_laid_card(r[1].grow(-1), Data.OVERLAYS[e.overlay].color, true)
+			_laid_card([r[1]], Data.OVERLAYS[e.overlay].color, Data.OVERLAYS[e.overlay].name, true, all_rows)
 
 
-## Rects that touch, merged into one.
-func _merge_touching(list: Array) -> Array:
-	var out: Array = list.duplicate()
-	var merged := true
-	while merged:
-		merged = false
-		for a in out.size():
-			for b in range(a + 1, out.size()):
-				if out[a].grow(3).intersects(out[b]):
-					out[a] = out[a].merge(out[b])
-					out.remove_at(b)
-					merged = true
-					break
-			if merged:
-				break
-	return out
-
-
-## One card on the page: a shadow, a dark edge, a tinted face, a lit top
-## edge; an overlay card also has a folded corner.
-func _laid_card(rc: Rect2, col: Color, overlay: bool) -> void:
-	var c := Rect2(rc.position + Vector2(-1, -1), rc.size + Vector2(2, 1))
+## One card on the page over the rows `mine`: a shadow, a dark edge, a
+## tinted face, a lit top edge, rounded corners; windows over the rows it
+## spans but doesn't change; its name sideways in its outer margin; an
+## overlay card also has a folded corner.
+func _laid_card(mine: Array, col: Color, title: String, overlay: bool, all_rows: Array) -> void:
+	var span: Rect2 = mine[0]
+	for rc in mine:
+		span = span.merge(rc)
+	var left_side: bool = span.get_center().x < card_rect().get_center().x
+	var out := 7.0  # the margin its name runs in
+	var c := Rect2(span.position.x - (out if left_side else 2.0), span.position.y - 1, span.size.x + out + 2.0, span.size.y + 1)
 	draw_rect(Rect2(c.position + Vector2(2, 2), c.size), Color(Pal.SHADOW, 0.6))
 	draw_rect(c, col.darkened(0.45))
-	draw_rect(c.grow(-1), col.lerp(Pal.PAPER, 0.8 if not overlay else 0.7))
+	var face := col.lerp(Pal.PAPER, 0.8 if not overlay else 0.7)
+	draw_rect(c.grow(-1), face)
 	draw_rect(Rect2(c.position + Vector2(1, 1), Vector2(c.size.x - 2, 1)), col.lerp(Pal.PAPER, 0.92))
 	for corner in [c.position, Vector2(c.end.x - 1, c.position.y), Vector2(c.position.x, c.end.y - 1), c.end - Vector2.ONE]:
 		draw_rect(Rect2(corner, Vector2.ONE), Pal.PAPER)  # its corners rounded off
+	for rc in all_rows:  # windows cut in it: the page shows through
+		if span.encloses(rc) and not rc in mine:
+			var hole := Rect2(rc.position + Vector2(0, 1), rc.size - Vector2(0, 2))
+			draw_rect(hole, Pal.PAPER)
+			draw_rect(hole, col.darkened(0.45), false, 1.0)
+			draw_rect(Rect2(hole.position + Vector2(1, 1), Vector2(hole.size.x - 2, 1)), Color(Pal.SHADOW, 0.3))  # the card's thickness
 	if overlay:  # the top-right corner folded down
 		for k in 4:
 			draw_rect(Rect2(c.end.x - 5 + k, c.position.y + 1, 4 - k, 1), col.darkened(0.25))
-			draw_rect(Rect2(c.end.x - 1, c.position.y + k, 1, 1), col.lerp(Pal.PAPER, 0.8))
+			draw_rect(Rect2(c.end.x - 1, c.position.y + k, 1, 1), Pal.PAPER)
+	var name := fit_name(title, c.size.y - 4.0)
+	var ink := col.darkened(0.5)
+	if left_side:  # up the left
+		draw_set_transform(Vector2(c.position.x + 1, c.end.y - 2), -PI / 2.0)
+	else:  # down the right
+		draw_set_transform(Vector2(c.end.x - 1, c.position.y + 2), PI / 2.0)
+	_text(Vector2.ZERO, name, ink)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## A die drawn small on the card: its colour, its number. Returns its width.
@@ -826,6 +833,35 @@ func item_lines(item: String, plus := false) -> Array:
 	for l in it.get("lines", []):
 		out.append([l, _ink_of(item)])
 	return out
+
+
+## An upgrade, line by line: what stays, as it is; what changes, as it is
+## now (in pencil, struck through) and then what it becomes (marked >).
+func upgrade_lines(item: String) -> Array:
+	var now := item_lines(item)
+	var then := item_lines(item, true)
+	var out := []
+	for k in maxi(now.size(), then.size()):
+		var was: String = now[k][0] if k < now.size() else ""
+		if k < then.size() and was == then[k][0]:
+			out.append(then[k])
+			continue
+		if was != "":
+			out.append([was, Pal.PENCIL, true])
+		if k < then.size():
+			out.append(["> " + then[k][0].strip_edges(), Pal.RED.darkened(0.15)])
+	return out
+
+
+## Lines of words down from `at`; a third true: struck through.
+func _draw_lines(at: Vector2, lines: Array) -> void:
+	var y := at.y
+	for line in lines:
+		_text(Vector2(at.x, y), line[0], line[1])
+		if line.size() > 2 and line[2]:
+			var lead := Pal.width(line[0]) - Pal.width(line[0].strip_edges(true, false))  # past the indent
+			draw_rect(Rect2(at.x + lead - 1, y + 2, Pal.width(line[0]) - lead + 1, 1), line[1])
+		y += 7
 
 
 ## An overlay card, described: the row it goes on (or NEW ROW and its
@@ -1244,10 +1280,8 @@ func _draw_shop() -> void:
 		_text(Vector2(r.detail.position.x, y), _shop_name(what), Pal.INK)
 		y += 9
 		if what.begins_with("up:"):
-			for line in item_lines(what.substr(3), true):
-				_text(Vector2(r.detail.position.x, y), line[0], line[1])
-				y += 7
-		elif Data.GEAR.has(what) or Data.CHARMS.has(what):
+			_draw_lines(Vector2(r.detail.position.x, y), upgrade_lines(what.substr(3)))
+		elif Data.GEAR.has(what) or Data.CHARMS.has(what) or Data.OVERLAYS.has(what):
 			for line in item_lines(what):
 				_text(Vector2(r.detail.position.x, y), line[0], line[1])
 				y += 7
@@ -1356,11 +1390,9 @@ func _draw_rest() -> void:
 		_text(rc.position + Vector2(9, 4), Data.GEAR[it[0]].name.to_upper(), Pal.INK)
 	if rest_pick != "":
 		var y: float = r.detail.position.y
-		_text(Vector2(r.detail.position.x, y), Data.GEAR[rest_pick].name.to_upper() + "+", _ink_of(rest_pick))
+		_text(Vector2(r.detail.position.x, y), Data.GEAR[rest_pick].name.to_upper() + " > " + Data.GEAR[rest_pick].name.to_upper() + "+", _ink_of(rest_pick))
 		y += 9
-		for line in item_lines(rest_pick, true):
-			_text(Vector2(r.detail.position.x, y), line[0], line[1])
-			y += 7
+		_draw_lines(Vector2(r.detail.position.x, y), upgrade_lines(rest_pick))
 
 
 # ── The stage: the enemies, standing ──────────────────────────────────────────
