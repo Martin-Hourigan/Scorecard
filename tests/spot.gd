@@ -83,6 +83,12 @@ func _rules() -> void:
 	var laid := Rules.card_for({"left": "shield", "right": "sword", "accessory": ""}, [], {"three": "weighted", "odd_strike": "odd_strike"})
 	var three_row: Dictionary = laid.filter(func(e): return e.id == "three")[0]
 	check(three_row.def.add == 6 + 6 and three_row.overlay == "weighted", "an overlay card on its row: Slash +6", str(three_row.def.add))
+	Rules.fixed = true  # FIXED AMOUNTS: the numbers don't count
+	check(Rules.amount(Data.STANDARD.pair, [1, 1, 2, 3, 4], 0) == 7 and Rules.amount(Data.STANDARD.pair, [6, 6, 2, 3, 4], 0) == 7, "fixed amounts: a pair of 1s hits as hard as a pair of 6s (7)")
+	check(Rules.blows(Data.STANDARD.two_pair, [1, 1, 2, 2, 5], 0) == [10, 10] and Rules.amount(Data.STANDARD.four, [1, 1, 1, 1, 5], 0) == 28, "  two blows 10 and 10, Hammer 28, whatever the numbers")
+	check(Rules.amount(Data.STANDARD.any, [6, 6, 6, 6, 6], 0) == 15 and Rules.amount(Data.EXTRA.prayer, [1, 1, 1, 1, 1], 17) == 8, "  Chance and the d20's rows still count the numbers")
+	check(Rules.amount(Data.STANDARD.pair, [4, 4, 1, 2, 3], 0) == 7, "  (a pair of 4s: 7, not 8)")
+	Rules.fixed = false
 	check(Rules.blows(Data.STANDARD.two_pair, [6, 6, 1, 1, 3], 0) == [10, 10] and Rules.amount(Data.STANDARD.two_pair, [6, 6, 1, 1, 3], 0) == 20, "two blows: 6 6 1 1 added, halved, +3 each: 10 and 10")
 	check(laid.any(func(e): return e.id == "odd_strike" and e.side == "bottom"), "  a special one: a new row along the bottom")
 	check(Rules.base("set:1,3,5", [5, 1, 2, 3, 6], 0) == 9 and Rules.base("set:1,3,5", [1, 1, 3, 4, 6], 0) == -1 and Rules.base("set:5,6", [6, 5, 5], 0) == 11, "  exact numbers: 1 3 5 (and not without the 5)")

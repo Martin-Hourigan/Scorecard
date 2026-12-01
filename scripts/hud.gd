@@ -1026,6 +1026,9 @@ func _also_word(k: String) -> String:
 ## How much a row does, short: "+3" (the dice plus 3), "X2", "X1.5", or a
 ## flat "30".
 func _how_much(r: Dictionary) -> String:
+	var fx := Rules.fixed_amount(r)
+	if fx >= 0:
+		return str(fx)
 	var m := float(r.mult)
 	var a := int(r.add)
 	if m == 0.0:
@@ -2253,14 +2256,15 @@ func _draw_cog() -> void:
 
 func options_rects() -> Dictionary:
 	var m := _mid()
-	var sheet := Rect2(m.x - 70, m.y - 56, 140, 112)
+	var sheet := Rect2(m.x - 70, m.y - 64, 140, 132)
 	var in_run: bool = game.mode != "menu"
 	return {
 		"sheet": sheet,
-		"rotation": Rect2(m.x - 56, m.y - 30, 112, 14),
-		"auto": Rect2(m.x - 56, m.y - 10, 112, 14),
-		"menu": Rect2(m.x - 56, m.y + 10, 112, 14) if in_run else Rect2(),
-		"back": Rect2(m.x - 30, m.y + 34, 60, 14),
+		"rotation": Rect2(m.x - 60, m.y - 38, 120, 14),
+		"auto": Rect2(m.x - 60, m.y - 18, 120, 14),
+		"fixed": Rect2(m.x - 60, m.y + 2, 120, 14),
+		"menu": Rect2(m.x - 60, m.y + 22, 120, 14) if in_run else Rect2(),
+		"back": Rect2(m.x - 30, m.y + 46, 60, 14),
 	}
 
 
@@ -2271,6 +2275,7 @@ func _draw_options() -> void:
 	_text_mid(r.sheet.get_center().x, r.sheet.position.y + 6, "OPTIONS", Pal.INK)
 	draw_rect(Rect2(r.sheet.position.x + 6, r.sheet.position.y + 14, r.sheet.size.x - 12, 1), Pal.INK)
 	var labels := {"rotation": "ROTATION: " + game.rotation.to_upper(), "auto": "AUTO CARD: " + ("ON" if game.auto_card else "OFF"),
+		"fixed": "FIXED AMOUNTS: " + ("ON" if game.fixed_amounts else "OFF"),
 		"menu": "QUIT TO MENU", "back": "BACK"}
 	for k in labels:
 		var b: Rect2 = r[k]
@@ -2296,6 +2301,8 @@ func _options_input(e: InputEvent) -> bool:
 			game.next_rotation()
 		elif r.auto.has_point(e.position):
 			game.toggle_auto_card()
+		elif r.fixed.has_point(e.position):
+			game.toggle_fixed()
 		elif r.menu.size.x > 0 and r.menu.has_point(e.position):
 			game.options_open = false
 			game.mode = "menu"
@@ -2351,7 +2358,9 @@ func row_tip(e: Dictionary) -> Array:
 	var how := _tip_amount(d)
 	match d.effect:
 		"damage":
-			if d.get("split", false):
+			if d.get("split", false) and Rules.fixed_amount(d) >= 0:
+				out.append(["TWO BLOWS OF %d EACH." % (Rules.fixed_amount(d) / 2), Pal.RED.darkened(0.2)])
+			elif d.get("split", false):
 				out.append(["TWO BLOWS: THE DICE ADDED", Pal.RED.darkened(0.2)])
 				out.append(["HALVED +%d EACH." % int(d.add), Pal.RED.darkened(0.2)])
 				out.append(["TAP WHO EACH HITS: TWO", Pal.RED.darkened(0.2)])
@@ -2384,6 +2393,9 @@ func row_tip(e: Dictionary) -> Array:
 
 ## How much a row does, in words: "18", "THE DICE X2 +3", "THE DICE +4".
 func _tip_amount(d: Dictionary) -> String:
+	var fx := Rules.fixed_amount(d)
+	if fx >= 0:
+		return str(fx) + (" IN ALL" if d.get("split", false) else "")
 	var m := float(d.mult)
 	var a := int(d.add)
 	if m == 0.0:

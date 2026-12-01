@@ -4,6 +4,37 @@ extends RefCounted
 
 const Data = preload("res://scripts/data.gd")
 
+## FIXED AMOUNTS (an option): a pattern's dice count as an average roll each
+## (3.5), whatever they show - four 1s hit as hard as four 6s. The rows that
+## are about the numbers themselves (the d20's, Chance, 1s 2s..) keep them.
+static var fixed := false
+const AVERAGE_DIE := 3.5
+const KEEPS_NUMBERS := ["any", "d20", "twenty", "d20_top", "low", "high", "ones", "twos", "threes", "fours", "fives", "sixes"]
+## How many dice each pattern takes.
+const PATTERN_DICE := {"pair": 2, "two_pair": 4, "three": 3, "four": 4, "five": 5, "full": 5,
+	"run2": 2, "run3": 3, "small": 4, "large": 5}
+
+
+## The number a box works from: its dice added - or, with fixed amounts, an
+## average roll for each.
+static func _worth(need: String, dice: Array, d20: int) -> float:
+	var p := base(need, dice, d20)
+	if p < 0:
+		return -1.0
+	if fixed and PATTERN_DICE.has(need):
+		return PATTERN_DICE[need] * AVERAGE_DIE
+	return float(p)
+
+
+## A box's fixed amount (fixed amounts on and a pattern that has one), or -1.
+static func fixed_amount(b: Dictionary) -> int:
+	if not fixed or not PATTERN_DICE.has(b.need):
+		return -1
+	var n := int(floor(PATTERN_DICE[b.need] * AVERAGE_DIE * float(b.mult)))
+	if b.get("split", false):
+		return (int(floor(n / 2.0)) + int(b.add)) * 2
+	return n + int(b.add)
+
 
 ## How many dice show each number: number -> count.
 static func _counts(dice: Array) -> Dictionary:
@@ -149,7 +180,7 @@ static func used(need: String, dice: Array, d20: int) -> Array:
 ## What box b would do with these dice: its amount, or -1 if its pattern
 ## isn't there (using it then scores nothing: it's crossed out).
 static func amount(b: Dictionary, dice: Array, d20: int) -> int:
-	var p := base(b.need, dice, d20)
+	var p := _worth(b.need, dice, d20)
 	if p < 0:
 		return -1
 	if b.get("split", false):  # a blow for each pair: both together
@@ -163,7 +194,7 @@ static func amount(b: Dictionary, dice: Array, d20: int) -> int:
 ## A split box's two blows: its dice added (times mult), halved, plus add
 ## on each - 6 6 1 1: 14, 7 each, +3: 10 and 10.
 static func blows(b: Dictionary, dice: Array, d20: int) -> Array:
-	var p := base(b.need, dice, d20)
+	var p := _worth(b.need, dice, d20)
 	if p < 0:
 		return []
 	var each := int(floor(p * float(b.mult) / 2.0)) + int(b.add)

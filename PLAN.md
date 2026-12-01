@@ -391,6 +391,13 @@ heavy dice on velvet")
   an enemy's big card says what its stranger moves mean (freeze, poison,
   thorns...). The next tap clears a note.
 
+- FIXED AMOUNTS option (Martin: "4 1s is just as difficult as getting 4
+  6s"): on, a pattern's dice each count as an average roll (3.5) whatever
+  they show - Strike 7, two blows 10 + 10, Slash 16, Hew 35 - so each row's
+  average stays what it was (the balance kept). Chance, the d20's rows and
+  the number rows (1s..6s, low, high) still count the numbers. Off by
+  default; in OPTIONS. Dev --fixed.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").
