@@ -659,11 +659,12 @@ func _effect_icon(at: Vector2, effect: String, col := Color(0, 0, 0, 0)) -> void
 	if col.a == 0.0:  # its own colour: orange sword, blue shield, red heart
 		col = EFFECT_COLOR.get(effect, Pal.PENCIL)
 	match effect:
-		"damage":  # a sword
-			for k in 4:
-				draw_rect(Rect2(at + Vector2(k + 1, 3 - k), Vector2.ONE), col)
-			draw_rect(Rect2(at + Vector2(0, 3), Vector2(3, 1)), col)
-			draw_rect(Rect2(at + Vector2(1, 2), Vector2(1, 3)), col)
+		"damage":  # a sword: a broad blade up to the right, a crossguard, the grip
+			var rows := ["....##", "...###", "#.###.", ".##...", ".##...", "#..#.."]
+			for y in rows.size():
+				for x in rows[y].length():
+					if rows[y][x] == "#":
+						draw_rect(Rect2(at + Vector2(x, y - 1), Vector2.ONE), col)
 		"block":
 			draw_rect(Rect2(at + Vector2(0, 0), Vector2(5, 3)), col)
 			draw_rect(Rect2(at + Vector2(1, 3), Vector2(3, 1)), col)
@@ -1877,7 +1878,7 @@ func _intent_badge(r: Rect2, i: int) -> void:
 
 ## 7x7 signs for the intent tags.
 const BIG_ICONS := {
-	"attack": ["......#", ".....#.", "....#..", "#..#...", ".##....", ".##....", "#..#..."],
+	"attack": [".....##", "....###", "...###.", "#.###..", ".##....", ".##....", "#..#..."],
 	"block": ["#######", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
 	"grow": ["..###..", "..###..", "#######", "#######", "#######", "..###..", "..###.."],
 	"heal": [".##.##.", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
