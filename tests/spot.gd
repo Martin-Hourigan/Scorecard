@@ -665,7 +665,7 @@ func _enemies() -> void:
 	g.end_turn()
 	await frames(2)
 	check(g.enemies[0].move == moved and not g.enemies[0].get("stunned", false) and g.enemies[2].move > 0, "  ...it skips its turn (the other doesn't)", "%d %d" % [g.enemies[0].move, moved])
-	# 5 same SPILLs: what's left over goes on
+	# 5 same TRAMPLEs: what's left over goes on
 	g.hp = g.max_hp
 	g.enemies[0].hp = 10
 	g.enemies[2].hp = 20
@@ -675,7 +675,7 @@ func _enemies() -> void:
 	g.roll()
 	g.tap_box("five")
 	g.tap_box("five")
-	check(not g.alive(0) and not g.alive(2) and g.enemies[4].hp == 50 - (50 - 10 - 20), "5 same (Ruin 50, SPILL): 10 kills one, 20 the next, the 20 left on the archer behind", str(g.enemies[4].hp))
+	check(not g.alive(0) and not g.alive(2) and g.enemies[4].hp == 50 - (50 - 10 - 20), "5 same (Ruin 50, TRAMPLE): 10 kills one, 20 the next, the 20 left on the archer behind", str(g.enemies[4].hp))
 	for e in g.enemies:
 		if e != null:
 			e.hp = 50

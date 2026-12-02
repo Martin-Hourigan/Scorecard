@@ -430,8 +430,8 @@ heavy dice on velvet")
   STUNs (who it hits skips its next turn; a star tag shows it). 4 SAME is a
   CLEAVE but weaker (Hammer x1 +4 = 18 each; the sword's Hew x1.5 = 21,
   Hew+ 24; the axe's Chop x1 +6 = 20; the mace's Smash x1.75 = 24, Mace+ adds
-  STUN). 5 SAME SPILLs (Ruin 50 on one; once it's dead what's left goes on to
-  the next, and on). New keywords STUN, SPILL. The Cleaving overlay card
+  STUN). 5 SAME TRAMPLEs (Ruin 50 on one; once it's dead what's left goes on to
+  the next, and on). New keywords STUN, TRAMPLE. The Cleaving overlay card
   (4 same CLEAVE) is gone - 4 same cleaves anyway; Dazing (two pairs STUN)
   instead.
 

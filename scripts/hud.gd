@@ -1051,7 +1051,7 @@ func overlay_lines(o: String) -> Array:
 	if ov.get("stun", false):
 		out.append(["STUN", ink])
 	if ov.get("spill", false):
-		out.append(["SPILL", ink])
+		out.append(["TRAMPLE", ink])
 	for k in ov.get("also", {}):
 		out.append(["+%d" % ov.also[k], ink, false, k])
 	if game.overlays.has(ov.row) and game.overlays[ov.row] != o:
@@ -1060,7 +1060,7 @@ func overlay_lines(o: String) -> Array:
 
 
 ## " CLEAVE", " PIERCE", " SPLIT" - the name for who it hits (or ""), then
-## what else: " STUN", " SPILL".
+## what else: " STUN", " TRAMPLE".
 func _keyword_of(d: Dictionary) -> String:
 	var out := ""
 	if d.get("split", false):
@@ -1071,7 +1071,7 @@ func _keyword_of(d: Dictionary) -> String:
 
 
 func _extras_of(d: Dictionary) -> String:
-	return (" STUN" if d.get("stun", false) else "") + (" SPILL" if d.get("spill", false) else "")
+	return (" STUN" if d.get("stun", false) else "") + (" TRAMPLE" if d.get("spill", false) else "")
 
 
 func _also_word(k: String) -> String:
