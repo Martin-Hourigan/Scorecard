@@ -87,7 +87,7 @@ func _rules() -> void:
 	check(three_row.def.add == 6 + 6 and three_row.overlay == "weighted", "an overlay card on its row: Slash +6", str(three_row.def.add))
 	Rules.fixed = true  # FIXED AMOUNTS: the numbers don't count
 	check(Rules.amount(Data.STANDARD.pair, [1, 1, 2, 3, 4], 0) == 7 and Rules.amount(Data.STANDARD.pair, [6, 6, 2, 3, 4], 0) == 7, "fixed amounts: a pair of 1s hits as hard as a pair of 6s (7)")
-	check(Rules.blows(Data.STANDARD.two_pair, [1, 1, 2, 2, 5], 0) == [10, 10] and Rules.amount(Data.STANDARD.four, [1, 1, 1, 1, 5], 0) == 28, "  two blows 10 and 10, Hammer 28, whatever the numbers")
+	check(Rules.blows(Data.STANDARD.two_pair, [1, 1, 2, 2, 5], 0) == [10, 10] and Rules.amount(Data.STANDARD.four, [1, 1, 1, 1, 5], 0) == 18, "  two blows 10 and 10, Hammer (CLEAVE) 18, whatever the numbers")
 	check(Rules.amount(Data.STANDARD.any, [6, 6, 6, 6, 6], 0) == 15 and Rules.amount(Data.EXTRA.prayer, [1, 1, 1, 1, 1], 17) == 8, "  Chance and the d20's rows still count the numbers")
 	check(Rules.amount(Data.STANDARD.pair, [4, 4, 1, 2, 3], 0) == 7, "  (a pair of 4s: 7, not 8)")
 	check(g.hud._amount_text(Data.STANDARD.two_pair, 20) == "10X2", "  two blows written as each blow X2")
@@ -425,9 +425,7 @@ func _finds_and_end() -> void:
 			e.hp = 1
 	g.fixed_d6 = [6, 6, 6, 6, 2]
 	var gold0: int = g.gold
-	g.lay("sweeping")  # 4 same: the front row
-	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
-	g.overlays.clear()
+	# 4 same: Hew, CLEAVE (the front row)
 	g.roll()
 	g.tap_box("four")
 	g.tap_box("four")
@@ -489,7 +487,7 @@ func _finds_and_end() -> void:
 	var card := Rules.card_for(g.gear, g.upgraded)
 	var twice := Rules.card_for(g.gear, ["sword", "sword"])
 	check(twice.any(func(x): return x.id == "five" and x.item == "sword") and Rules.item("sword", ["sword", "sword"]).name == "Sword++", "  Sword++: its card grows over 5 same too")
-	check(Rules.item("spear", ["spear", "spear"]).adds == ["lunge"] and Rules.item("mace", ["mace"]).rows.four.target == "front", "  ...others: a new special row (Spear++: Lunge), a keyword (Mace+: Smash CLEAVEs)")
+	check(Rules.item("spear", ["spear", "spear"]).adds == ["lunge"] and Rules.item("mace", ["mace"]).rows.four.get("stun", false), "  ...others: a new special row (Spear++: Lunge), a keyword (Mace+: Smash STUNs)")
 	check(Rules.item("talisman", ["talisman", "talisman"]).adds_plus.smite.need == "d20_top" and Rules.item("talisman", ["talisman", "talisman"]).adds_plus.smite.add == 45, "  ...each level on top of the one before (Talisman++: Smite on 19+, and 45)")
 	for item in Data.GEAR:
 		if g.class_gear().has(item):
@@ -525,7 +523,6 @@ func _finds_and_end() -> void:
 			e.hp = 1
 	g.hp = g.max_hp
 	g.fixed_d6 = [6, 6, 6, 6, 3]
-	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
 	g.roll()
 	g.tap_box("four")
 	g.tap_box("four")
@@ -607,7 +604,7 @@ func _charms() -> void:
 	_use("pair", [6, 6, 1, 2, 3])
 	check(g.mode == "reward" and g.finds.filter(func(f): return Data.CHARMS.has(f)).size() == 2, "an elite: mostly charms (two of three)", "%s" % [g.finds])
 	g.gear.right = "axe"  # its Chop already hits the front row
-	check(not g._changes_something("sweeping") and g._changes_something("weighted"), "  an overlay card that would change nothing isn't offered (Sweeping on the axe's Chop)")
+	check(g._changes_something("weighted") and g._changes_something("dazing"), "  overlay cards that change something are offered")
 	g.gear.right = "sword"
 	var boss_finds: Array = g.rewards("boss")
 	check(boss_finds.any(func(f): return f.begins_with("die:")) and boss_finds.any(func(f): return Data.GEAR.has(f)), "  a boss: the rare things - equipment, a die", str(boss_finds))
@@ -645,12 +642,44 @@ func _enemies() -> void:
 			e.hp = 50
 	g.fixed_d6 = [3, 3, 3, 3, 2]
 	g.fixed_d20 = 7
-	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
 	g.roll()
 	g.tap_box("four")
 	g.tap_box("four")
 	var hits: Array = g.enemies.map(func(e): return 50 - e.hp if e != null else -1)
-	check(hits[0] == 30 and hits[2] == 30 and hits[4] == 0, "4 same, Sweeping (the front row): both rats hit, the archer behind not", str(hits))
+	check(hits[0] == 18 and hits[2] == 18 and hits[4] == 0, "4 same (Hew, CLEAVE: the front row): both rats hit, the archer behind not", str(hits))
+	# 3 same STUNs: the one hit skips its next turn
+	for e in g.enemies:
+		if e != null:
+			e.hp = 50
+			e.move = 0
+	g.end_turn()
+	await frames(2)
+	g.hp = g.max_hp
+	g.pick_target(0)
+	g.fixed_d6 = [3, 3, 3, 1, 2]
+	g.roll()
+	g.tap_box("three")
+	g.tap_box("three")
+	check(g.enemies[0].get("stunned", false), "3 same: STUN on the one hit")
+	var moved: int = g.enemies[0].move
+	g.end_turn()
+	await frames(2)
+	check(g.enemies[0].move == moved and not g.enemies[0].get("stunned", false) and g.enemies[2].move > 0, "  ...it skips its turn (the other doesn't)", "%d %d" % [g.enemies[0].move, moved])
+	# 5 same SPILLs: what's left over goes on
+	g.hp = g.max_hp
+	g.enemies[0].hp = 10
+	g.enemies[2].hp = 20
+	g.enemies[4].hp = 50
+	g.pick_target(0)
+	g.fixed_d6 = [2, 2, 2, 2, 2]
+	g.roll()
+	g.tap_box("five")
+	g.tap_box("five")
+	check(not g.alive(0) and not g.alive(2) and g.enemies[4].hp == 50 - (50 - 10 - 20), "5 same (Ruin 50, SPILL): 10 kills one, 20 the next, the 20 left on the archer behind", str(g.enemies[4].hp))
+	for e in g.enemies:
+		if e != null:
+			e.hp = 50
+			e.move = 0
 	# two blows: the second lands where you pick
 	for e in g.enemies:
 		if e != null:
@@ -787,7 +816,6 @@ func _enemies() -> void:
 	check(g.selected == g.hud.rows()[1][0] or g._entry(g.hud.rows()[1][0]).used or g.preview(g._entry(g.hud.rows()[1][0])) < 0, "  a tap on the card still picks a box")
 	g.selected = ""
 	g.pick_target(0)
-	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
 	g.selected = "four"
 	check(g.hud.will_hit() == g.reachable_enemies(), "a front-row box picked: every enemy it would hit lights up", "%s %s %s %s" % [g.hud.will_hit(), g.mode, g.reachable_enemies(), g._entry("four").is_empty()])
 	g.selected = "pair"
@@ -1017,7 +1045,6 @@ func _tips() -> void:
 	check(g.tip == "row:four" and g.selected == "", "a row tapped before rolling: what it does, said")
 	var words: Array = g.hud.row_tip(g._entry("two_pair")).map(func(l): return l[0])
 	check(words.any(func(w): return w.ends_with("SPLIT")), "  two blows: SPLIT", str(words))
-	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
 	words = g.hud.row_tip(g._entry("four")).map(func(l): return l[0])
 	check(words.any(func(w): return w.ends_with("CLEAVE")), "  the front row: CLEAVE", str(words))
 	g.hud._input(_touch(Vector2(2, 2), true))

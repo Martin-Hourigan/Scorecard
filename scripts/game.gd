@@ -783,9 +783,13 @@ func use_box(id: String, at := -1) -> void:
 					pending_blow = split[0]
 					blows_left = split.size()
 					pending_def = e.def
+				elif e.def.get("spill", false):  # all on one; what's left over goes on to the next
+					_auto_target()
+					_spill(target, n)
 				else:
 					for t in targets_for(e.def):
 						hit_enemy(t, n)
+						_stun(t, e.def)
 				if mode != "fight":  # thorns: you fell
 					return
 			"block":
@@ -831,8 +835,30 @@ func land_blow(i: int) -> void:
 	target = i
 	for t in targets_for(pending_def):  # the one tapped (and, piercing, the one behind)
 		hit_enemy(t, n)
+		_stun(t, pending_def)
 	if mode == "fight":
 		_after_box()
+
+
+## A STUN box: who it hit (still standing) skips its next turn.
+func _stun(i: int, def: Dictionary) -> void:
+	if def.get("stun", false) and alive(i):
+		enemies[i].stunned = true
+		_pop(i, "STUN", Color(0.9, 0.75, 0.2))
+
+
+## SPILL: all on one; once it's dead, what's left goes on to the next one
+## (front row first), and on.
+func _spill(i: int, n: int) -> void:
+	var left := n
+	while left > 0 and i >= 0:
+		var need: int = enemies[i].hp + enemies[i].block
+		hit_enemy(i, left)
+		left -= need
+		if alive(i) or mode != "fight":
+			return
+		var r := reachable_enemies()
+		i = r[0] if not r.is_empty() else -1
 
 
 ## After a box: the fight won, or the turn over when there's nothing left to do.
@@ -940,6 +966,10 @@ func _enemy_turn() -> void:
 			enemies[i].erase("fresh")
 	for i in 6:
 		if not alive(i) or enemies[i].has("fresh"):  # just summoned: it waits a turn
+			continue
+		if enemies[i].get("stunned", false):  # stunned: it skips this turn (its move waits)
+			enemies[i].stunned = false
+			enemies[i].shake = 0.3
 			continue
 		if fixed_d6.is_empty():
 			await get_tree().create_timer(ENEMY_BEAT).timeout
@@ -1146,7 +1176,8 @@ func _changes_something(o: String) -> bool:
 	if now.is_empty():
 		return true
 	var d: Dictionary = now[0].def
-	return int(ov.get("add", 0)) != 0 or float(ov.get("mult", 0.0)) != 0.0 or ov.has("also") or ov.get("target", d.get("target", "one")) != d.get("target", "one")
+	return int(ov.get("add", 0)) != 0 or float(ov.get("mult", 0.0)) != 0.0 or ov.has("also") or ov.get("target", d.get("target", "one")) != d.get("target", "one") \
+		or (ov.get("stun", false) and not d.get("stun", false)) or (ov.get("spill", false) and not d.get("spill", false))
 
 
 ## Where an overlay card goes: its row, or (a special row) its own place.

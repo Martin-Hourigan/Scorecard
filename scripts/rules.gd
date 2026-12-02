@@ -307,6 +307,9 @@ static func overlaid(def: Dictionary, ov: Dictionary) -> Dictionary:
 	d.mult = float(d.get("mult", 0.0)) + float(ov.get("mult", 0.0))
 	if ov.has("target"):
 		d.target = ov.target
+	for k in ["stun", "spill"]:
+		if ov.get(k, false):
+			d[k] = true
 	if ov.has("also"):
 		var also: Dictionary = d.get("also", {}).duplicate()
 		for k in ov.also:

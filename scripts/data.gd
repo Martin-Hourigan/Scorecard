@@ -20,7 +20,8 @@ extends RefCounted
 ## - or the back row, once the front is down), pierce (the one you pick and
 ## the one behind it). Default one.
 ## split: two blows - the dice added, halved, add on each; the second can go
-## to the same one or another.
+## to the same one or another. stun: who it hits skips its next turn. spill:
+## what's left over once the one hit is dead goes on to the next, and on.
 ## also: a second thing the box does as well - {"block": n} / {"heal": n} /
 ## {"damage": n} (to the one you pick).
 const LEFT := ["pair", "three", "four", "five", "two_pair", "any"]
@@ -29,9 +30,9 @@ const ROWS := LEFT + RIGHT
 const STANDARD := {
 	"pair": {"name": "Strike", "need": "pair", "effect": "damage", "mult": 1.0, "add": 0, "always": true},
 	"two_pair": {"name": "Two blows", "need": "two_pair", "effect": "damage", "mult": 1.0, "add": 3, "split": true},
-	"three": {"name": "Heavy blow", "need": "three", "effect": "damage", "mult": 1.0, "add": 4},
-	"four": {"name": "Hammer", "need": "four", "effect": "damage", "mult": 2.0, "add": 0},
-	"five": {"name": "Ruin", "need": "five", "effect": "damage", "mult": 0.0, "add": 50},
+	"three": {"name": "Heavy blow", "need": "three", "effect": "damage", "mult": 1.0, "add": 4, "stun": true},
+	"four": {"name": "Hammer", "need": "four", "effect": "damage", "mult": 1.0, "add": 4, "target": "front"},
+	"five": {"name": "Ruin", "need": "five", "effect": "damage", "mult": 0.0, "add": 50, "spill": true},
 	"any": {"name": "Chance", "need": "any", "effect": "damage", "mult": 0.5, "add": 0},
 	"run2": {"name": "Guard", "need": "run2", "effect": "block", "mult": 1.0, "add": 0, "always": true},
 	"run3": {"name": "Brace", "need": "run3", "effect": "block", "mult": 1.0, "add": 2},
@@ -49,6 +50,8 @@ const KEYWORDS := [
 	["CLEAVE", "HITS THE WHOLE FRONT ROW"],
 	["PIERCE", "HITS THE TARGET AND THE ONE BEHIND"],
 	["SPLIT", "TWO BLOWS: TAP A TARGET FOR EACH"],
+	["STUN", "WHO IT HITS SKIPS ITS NEXT TURN"],
+	["SPILL", "WHAT'S LEFT OVER HITS THE NEXT ONE"],
 	["STAPLE", "NEVER CROSSED OUT"],
 	["BLOCK", "SOAKS UP HITS TILL YOUR NEXT TURN"],
 	["THORNS", "HIT IT AND YOU TAKE DAMAGE TOO"],
@@ -102,15 +105,15 @@ const NEED_TEXT := {
 ## added (in the item's colour). rolls: extra rolls a turn.
 const GEAR := {
 	"sword": {"name": "Sword", "slot": "weapon", "color": Color(0.55, 0.65, 0.85), "rows": {
-		"three": {"name": "Slash", "mult": 1.0, "add": 6}, "four": {"name": "Hew", "mult": 2.5, "add": 0}}},
+		"three": {"name": "Slash", "mult": 1.0, "add": 6}, "four": {"name": "Hew", "mult": 1.5, "add": 0}}},
 	"shield": {"name": "Shield", "slot": "shield", "color": Color(0.72, 0.52, 0.32), "rows": {
 		"run3": {"name": "Shield up", "mult": 1.5, "add": 2}, "small": {"name": "Shield wall", "mult": 0.0, "add": 24}}},
 	"mace": {"name": "Mace", "slot": "weapon", "color": Color(0.6, 0.6, 0.62), "rows": {
-		"pair": {"enhance": {"add": 2}}, "four": {"name": "Smash", "mult": 3.0, "add": 0}}},
+		"pair": {"enhance": {"add": 2}}, "four": {"name": "Smash", "mult": 1.75, "add": 0}}},
 	"dagger": {"name": "Dagger", "slot": "weapon", "color": Color(0.85, 0.35, 0.3), "dice": [6, 4], "rows": {
 		"pair": {"enhance": {"mult": 0.5}}, "two_pair": {"name": "Flurry", "mult": 1.0, "add": 6, "target": "pierce"}}},
 	"axe": {"name": "Axe", "slot": "weapon", "color": Color(0.7, 0.45, 0.25), "rows": {
-		"four": {"name": "Chop", "mult": 1.0, "add": 9, "target": "front"}, "five": {"name": "Execute", "mult": 0.0, "add": 70}}},
+		"four": {"name": "Chop", "mult": 1.0, "add": 6}, "five": {"name": "Execute", "mult": 0.0, "add": 70}}},
 	"spear": {"name": "Spear", "slot": "weapon", "color": Color(0.5, 0.6, 0.45), "rows": {
 		"pair": {"name": "Thrust", "target": "pierce"}, "three": {"name": "Skewer", "mult": 1.0, "add": 6, "target": "pierce"}}},
 	"buckler": {"name": "Buckler", "slot": "shield", "color": Color(0.62, 0.62, 0.66), "rows": {
@@ -135,19 +138,19 @@ const GEAR := {
 ## item's die change; "adds_plus": its added rows' changes.
 const PLUS := {
 	"sword": [
-		{"rows": {"three": {"add": 10}, "four": {"mult": 3.0}}},  # numbers
+		{"rows": {"three": {"add": 10}, "four": {"mult": 1.75}}},  # numbers
 		{"rows": {"five": {"name": "Finish", "mult": 0.0, "add": 70}}}],  # one more row: 5 same
 	"shield": [
 		{"rows": {"run3": {"mult": 2.0}, "small": {"add": 30}}},  # numbers
 		{"rows": {"large": {"name": "Bulwark", "mult": 0.0, "add": 45}}}],  # one more row: 5 in a row
 	"mace": [
-		{"rows": {"four": {"target": "front"}}},  # a keyword: Smash CLEAVEs
-		{"rows": {"pair": {"enhance": {"add": 4}}, "four": {"mult": 4.0}}}],  # numbers
+		{"rows": {"four": {"stun": true}}},  # a keyword: Smash STUNs
+		{"rows": {"pair": {"enhance": {"add": 4}}, "four": {"mult": 2.0}}}],  # numbers
 	"dagger": [
 		{"dice": null},  # its d4 a d6 again
 		{"adds": ["backstab"]}],  # a new row: 1 1
 	"axe": [
-		{"rows": {"four": {"add": 14}, "five": {"add": 90}}},  # numbers
+		{"rows": {"four": {"add": 10}, "five": {"add": 90}}},  # numbers
 		{"rows": {"three": {"name": "Hack", "mult": 1.0, "add": 8}}}],  # one more row: 3 same
 	"spear": [
 		{"rows": {"three": {"add": 10}}},  # numbers
@@ -205,7 +208,7 @@ const OVERLAYS := {
 	"whetted": {"name": "Whetted", "row": "two_pair", "add": 5, "color": Color(0.55, 0.65, 0.85)},
 	"leeching": {"name": "Leeching", "row": "two_pair", "also": {"heal": 3}, "color": Color(0.5, 0.75, 0.45)},
 	"weighted": {"name": "Weighted", "row": "three", "add": 6, "color": Color(0.6, 0.6, 0.62)},
-	"sweeping": {"name": "Cleaving", "row": "four", "target": "front", "color": Color(0.82, 0.6, 0.3)},
+	"dazing": {"name": "Dazing", "row": "two_pair", "stun": true, "color": Color(0.82, 0.6, 0.3)},
 	"crushing": {"name": "Crushing", "row": "four", "mult": 1.0, "color": Color(0.7, 0.4, 0.35)},
 	"guarded": {"name": "Guarded", "row": "four", "also": {"block": 8}, "color": Color(0.45, 0.55, 0.75)},
 	"final": {"name": "Final", "row": "five", "add": 25, "color": Color(0.8, 0.3, 0.3)},

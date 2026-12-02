@@ -1048,6 +1048,10 @@ func overlay_lines(o: String) -> Array:
 		out.append(["+X%s" % ov.mult, ink, false, row_effect])
 	if ov.has("target"):
 		out.append([Data.TARGET_TEXT[ov.target], ink])
+	if ov.get("stun", false):
+		out.append(["STUN", ink])
+	if ov.get("spill", false):
+		out.append(["SPILL", ink])
 	for k in ov.get("also", {}):
 		out.append(["+%d" % ov.also[k], ink, false, k])
 	if game.overlays.has(ov.row) and game.overlays[ov.row] != o:
@@ -1055,13 +1059,19 @@ func overlay_lines(o: String) -> Array:
 	return out
 
 
-## " CLEAVE", " PIERCE", " SPLIT" - the name for who it hits (or "").
+## " CLEAVE", " PIERCE", " SPLIT" - the name for who it hits (or ""), then
+## what else: " STUN", " SPILL".
 func _keyword_of(d: Dictionary) -> String:
+	var out := ""
 	if d.get("split", false):
-		return " SPLIT"
-	if Data.TARGET_TEXT.has(d.get("target", "")):
-		return " " + Data.TARGET_TEXT[d.target]
-	return ""
+		out = " SPLIT"
+	elif Data.TARGET_TEXT.has(d.get("target", "")):
+		out = " " + Data.TARGET_TEXT[d.target]
+	return out + _extras_of(d)
+
+
+func _extras_of(d: Dictionary) -> String:
+	return (" STUN" if d.get("stun", false) else "") + (" SPILL" if d.get("spill", false) else "")
 
 
 func _also_word(k: String) -> String:
@@ -1869,6 +1879,10 @@ func _intent_badge(r: Rect2, i: int) -> void:
 	var m: Array = game.intent(i)
 	var col: Color = move_word(e, m)[1].lightened(0.35)
 	var num := _move_number(e, m)
+	if e.get("stunned", false):  # stunned: it'll skip its turn
+		m = ["stun"]
+		col = Color(0.95, 0.8, 0.25)
+		num = ""
 	var w := 12 + (Pal.width(num) if num != "" else 0)
 	var bob := roundf(sin(Time.get_ticks_msec() / 320.0 + i * 1.7))
 	var b := Rect2(roundf(r.end.x - w + 4), roundf(r.position.y - 7 + bob), w, 11)
@@ -1894,6 +1908,7 @@ const BIG_ICONS := {
 	"seal": ["##...##", "###.###", ".#####.", "..###..", ".#####.", "###.###", "##...##"],
 	"coin": ["..###..", ".#####.", "#######", "#######", "#######", ".#####.", "..###.."],
 	"summon": [".#####.", "#######", "#..#..#", "#######", ".#####.", ".#.#.#.", "......."],
+	"stun": ["#..#..#", ".#.#.#.", "..###..", "###.###", "..###..", ".#.#.#.", "#..#..#"],
 }
 
 
@@ -2129,6 +2144,9 @@ func _draw_expanded(i: int) -> void:
 		_text(Vector2(x + 6, y), mw[0], mw[1])
 		y += 8
 	y += 2
+	if e.get("stunned", false):
+		_text(Vector2(x, y), "STUNNED: SKIPS ITS NEXT TURN", Color(0.7, 0.55, 0.1))
+		y += 8
 	if e.def.has("thorns"):
 		_text(Vector2(x, y), "THORNS %d: HIT IT, TAKE %d" % [e.def.thorns, e.def.thorns], Pal.RED.darkened(0.3))
 		y += 8
@@ -2412,7 +2430,7 @@ func row_tip(e: Dictionary) -> Array:
 	var how := _tip_amount(d)
 	var who := ""
 	if d.effect == "damage":
-		who = _keyword_of(d) if _keyword_of(d) != "" else " TARGET"
+		who = _keyword_of(d) if _keyword_of(d) != _extras_of(d) else " TARGET" + _extras_of(d)
 	out.append([how + who, EFFECT_COLOR[d.effect].darkened(0.2), false, d.effect])
 	for k in d.get("also", {}):
 		out.append(["+%d" % d.also[k] + (" TARGET" if k == "damage" else ""), EFFECT_COLOR[k].darkened(0.2), false, k])
