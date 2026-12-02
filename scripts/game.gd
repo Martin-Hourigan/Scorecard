@@ -202,6 +202,13 @@ func _dev_args() -> void:
 			"--fixed":  # FIXED AMOUNTS on, for this run only
 				fixed_amounts = true
 				Rules.fixed = true
+			"--up":  # upgrades: sword,sword (after --fight / --gear: the card dealt again)
+				upgraded = Array(v.split(","))
+				card.clear()
+				for e in Rules.card_for(gear, upgraded, overlays):
+					e.used = false
+					e.wrote = 0
+					card.append(e)
 			"--blow":  # two blows' second, waiting (to see it)
 				pending_blow = int(v)
 			"--expand":
@@ -367,12 +374,12 @@ func rest_heal() -> void:
 	mode = "equip"
 
 
-## What could be upgraded: everything held or in the bag, not yet +.
+## What could be upgraded: everything held or in the bag with a level to go.
 func upgradable() -> Array:
 	var all: Array = gear.values().filter(func(g): return g != "") + bag
 	var out := []
 	for g in all:
-		if not g in out and not g in upgraded and Data.PLUS.has(g):
+		if not g in out and Rules.level(g, upgraded) < Data.PLUS.get(g, []).size():
 			out.append(g)
 	return out
 

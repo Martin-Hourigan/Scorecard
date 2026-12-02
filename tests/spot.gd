@@ -485,8 +485,15 @@ func _finds_and_end() -> void:
 	g.hud.tap(sword_row[1].get_center())
 	check(g.upgraded.is_empty(), "  an item tapped: shows what its + would be")
 	g.hud.tap(sword_row[1].get_center())
-	check(g.upgraded == ["sword"] and g.mode == "equip" and not "sword" in g.upgradable(), "  again: upgraded (and only once)", str(g.upgraded))
+	check(g.upgraded == ["sword"] and g.mode == "equip" and "sword" in g.upgradable(), "  again: upgraded (one level of two)", str(g.upgraded))
 	var card := Rules.card_for(g.gear, g.upgraded)
+	var twice := Rules.card_for(g.gear, ["sword", "sword"])
+	check(twice.any(func(x): return x.id == "five" and x.item == "sword") and Rules.item("sword", ["sword", "sword"]).name == "Sword++", "  Sword++: its card grows over 5 same too")
+	check(Rules.item("spear", ["spear", "spear"]).adds == ["lunge"] and Rules.item("mace", ["mace"]).rows.four.target == "front", "  ...others: a new special row (Spear++: Lunge), a keyword (Mace+: Smash CLEAVEs)")
+	check(Rules.item("talisman", ["talisman", "talisman"]).adds_plus.smite.need == "d20_top" and Rules.item("talisman", ["talisman", "talisman"]).adds_plus.smite.add == 45, "  ...each level on top of the one before (Talisman++: Smite on 19+, and 45)")
+	for item in Data.GEAR:
+		if g.class_gear().has(item):
+			check(Data.PLUS.get(item, []).size() == 2, "  two levels for every weapon, shield and accessory", item)
 	var cleave: Dictionary = card.filter(func(x): return x.id == "three")[0].def
 	check(Rules.amount(cleave, [5, 5, 5, 1, 2], 0) == 25, "  Sword+: Cleave +10 on three 5s: 25", str(Rules.amount(cleave, [5, 5, 5, 1, 2], 0)))
 	check(Rules.dice_for({"left": "dagger", "right": "", "accessory": ""}, 0, ["dagger"]).all(func(d): return d[0] == 6), "  Dagger+: no d4 any more")

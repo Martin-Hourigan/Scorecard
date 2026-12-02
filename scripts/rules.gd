@@ -201,32 +201,55 @@ static func blows(b: Dictionary, dice: Array, d20: int) -> Array:
 	return [each, each]
 
 
-## An item as it is: its own data, or with its upgrade (PLUS) merged in.
+## How many times an item has been upgraded (up: a name each time).
+static func level(name: String, up: Array) -> int:
+	return mini(up.count(name), Data.PLUS.get(name, []).size())
+
+
+## An item as it is: its own data, with each of its upgrades (PLUS) so far
+## merged in, in turn.
 static func item(name: String, up: Array = []) -> Dictionary:
 	var it: Dictionary = Data.GEAR[name].duplicate(true)
-	if not name in up or not Data.PLUS.has(name):
-		return it
-	var plus: Dictionary = Data.PLUS[name]
-	for k in plus:
-		match k:
-			"rows":
-				var rows: Dictionary = it.get("rows", {})
-				for need in plus.rows:
-					var r: Dictionary = rows.get(need, {}).duplicate(true)
-					r.merge(plus.rows[need], true)
-					rows[need] = r
-				it.rows = rows
-			"dice":
-				if plus.dice == null:
-					it.erase("dice")
-				else:
-					it.dice = plus.dice
-			"adds_plus":
-				it.adds_plus = plus.adds_plus
-			_:
-				it[k] = plus[k]
-	it.name = it.name + "+"
-	it.up = true
+	var lv := level(name, up)
+	for l in lv:
+		var plus: Dictionary = Data.PLUS[name][l]
+		for k in plus:
+			match k:
+				"rows":
+					var rows: Dictionary = it.get("rows", {})
+					for need in plus.rows:
+						var r: Dictionary = rows.get(need, {}).duplicate(true)
+						if r.has("enhance") and plus.rows[need].has("enhance"):
+							var en: Dictionary = r.enhance.duplicate()
+							en.merge(plus.rows[need].enhance, true)
+							r.enhance = en
+						else:
+							r.merge(plus.rows[need], true)
+						rows[need] = r
+					it.rows = rows
+				"dice":
+					if plus.dice == null:
+						it.erase("dice")
+					else:
+						it.dice = plus.dice
+				"adds":
+					var adds: Array = it.get("adds", []).duplicate()
+					for id in plus.adds:
+						if not id in adds:
+							adds.append(id)
+					it.adds = adds
+				"adds_plus":
+					var ap: Dictionary = it.get("adds_plus", {}).duplicate(true)
+					for id in plus.adds_plus:
+						var r2: Dictionary = ap.get(id, {})
+						r2.merge(plus.adds_plus[id], true)
+						ap[id] = r2
+					it.adds_plus = ap
+				_:
+					it[k] = plus[k]
+	if lv > 0:
+		it.name = it.name + "+".repeat(lv)
+		it.up = lv
 	return it
 
 

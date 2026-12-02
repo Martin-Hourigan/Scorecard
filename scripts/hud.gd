@@ -593,12 +593,14 @@ func _draw_laid_cards() -> void:
 	for r in rows():
 		all_rows.append(r[1])
 		var e: Dictionary = _shown_entry(r[0])
-		if e.item != "":
-			if not by_item.has(e.item):
-				by_item[e.item] = []
-			by_item[e.item].append(r[1])
-	for item in by_item:
-		_laid_card(by_item[item], Data.GEAR[item].color, Data.GEAR[item].name + ("+" if item in game.upgraded else ""), false, all_rows)
+		if e.item != "":  # an item's rows in the columns one card, its rows along the bottom another
+			var key: String = e.item + ("|bottom" if e.get("side", "") == "bottom" else "")
+			if not by_item.has(key):
+				by_item[key] = []
+			by_item[key].append(r[1])
+	for key in by_item:
+		var item: String = key.split("|")[0]
+		_laid_card(by_item[key], Data.GEAR[item].color, Data.GEAR[item].name + "+".repeat(Rules.level(item, game.upgraded)), false, all_rows)
 	for r in rows():
 		var e: Dictionary = _shown_entry(r[0])
 		if e.get("overlay", "") != "":
@@ -1096,7 +1098,7 @@ func _name_of(what: String) -> String:
 		return Data.OVERLAYS[what].name
 	if Data.CHARMS.has(what):
 		return Data.CHARMS[what].name
-	return Data.GEAR[what].name + ("+" if what in game.upgraded else "")
+	return Data.GEAR[what].name + "+".repeat(Rules.level(what, game.upgraded))
 
 
 ## Centred text, broken into lines that fit `w`; returns the y below it.
@@ -1567,7 +1569,8 @@ func _draw_rest() -> void:
 		_text(rc.position + Vector2(9, 4), Data.GEAR[it[0]].name.to_upper(), Pal.INK)
 	if rest_pick != "":
 		var y: float = r.detail.position.y
-		_text(Vector2(r.detail.position.x, y), Data.GEAR[rest_pick].name.to_upper() + " > " + Data.GEAR[rest_pick].name.to_upper() + "+", _ink_of(rest_pick))
+		var lv := Rules.level(rest_pick, game.upgraded)
+		_text(Vector2(r.detail.position.x, y), Data.GEAR[rest_pick].name.to_upper() + "+".repeat(lv) + " > " + Data.GEAR[rest_pick].name.to_upper() + "+".repeat(lv + 1), _ink_of(rest_pick))
 		y += 9
 		_draw_lines(Vector2(r.detail.position.x, y), upgrade_lines(rest_pick))
 

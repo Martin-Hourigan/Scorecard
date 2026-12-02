@@ -69,6 +69,10 @@ const EXTRA := {
 	"smite": {"name": "Smite", "need": "twenty", "effect": "damage", "mult": 0.0, "add": 35},
 	"prayer": {"name": "Prayer", "need": "d20", "effect": "heal", "mult": 0.5, "add": 0},
 	"mend": {"name": "Mend", "need": "high", "effect": "heal", "mult": 0.5, "add": 0},
+	# special rows upgrades add
+	"backstab": {"name": "Backstab", "need": "set:1,1", "effect": "damage", "mult": 0.0, "add": 20, "target": "pierce"},
+	"lunge": {"name": "Lunge", "need": "set:6,6", "effect": "damage", "mult": 0.0, "add": 24, "target": "pierce"},
+	"fortune": {"name": "Fortune", "need": "set:1,6", "effect": "heal", "mult": 0.0, "add": 8},
 }
 
 ## What each pattern is called on the card.
@@ -124,22 +128,48 @@ const GEAR := {
 	"herbs": {"name": "Herb pouch", "slot": "accessory", "color": Color(0.5, 0.75, 0.45), "heal_high": 2,
 		"lines": ["5S AND UP USED:", "HEAL 2 EACH"]},
 }
-## Upgrades: what changes on each item's + version (rows merge row by row;
-## "dice": null drops the item's die change; "adds_plus": its added rows' changes).
+## Upgrades: two levels for each item (+ then ++), each on top of the last.
+## Kinds, mixed to try: bigger numbers; ONE MORE ROW (its card grows to cover
+## it); a NEW SPECIAL ROW ("adds", from EXTRA); a KEYWORD (target: front -
+## CLEAVE, pierce - PIERCE). rows merge row by row; "dice": null drops the
+## item's die change; "adds_plus": its added rows' changes.
 const PLUS := {
-	"sword": {"rows": {"three": {"add": 10}, "four": {"mult": 3.0}}},
-	"shield": {"rows": {"run3": {"mult": 2.0}, "small": {"add": 30}}},
-	"mace": {"rows": {"pair": {"enhance": {"add": 4}}, "four": {"mult": 4.0}}},
-	"dagger": {"dice": null},
-	"axe": {"rows": {"four": {"add": 14}, "five": {"add": 90}}},
-	"spear": {"rows": {"three": {"add": 10}}},
-	"buckler": {"rows": {"run2": {"enhance": {"add": 4}}, "run3": {"also": {"damage": 10}}}},
-	"tower": {"rows": {"run2": {"mult": 2.5}, "large": {"add": 55}}},
-	"greatsword": {"rows": {"full": {"name": "Whirlwind", "effect": "damage", "mult": 0.0, "add": 30}}},
-	"bow": {"dice": [6, 10]},
-	"talisman": {"adds_plus": {"smite": {"need": "d20_top"}}},
-	"coin": {"rolls": 2},
-	"herbs": {"heal_high": 3, "lines": ["5S AND UP USED:", "HEAL 3 EACH"]},
+	"sword": [
+		{"rows": {"three": {"add": 10}, "four": {"mult": 3.0}}},  # numbers
+		{"rows": {"five": {"name": "Finish", "mult": 0.0, "add": 70}}}],  # one more row: 5 same
+	"shield": [
+		{"rows": {"run3": {"mult": 2.0}, "small": {"add": 30}}},  # numbers
+		{"rows": {"large": {"name": "Bulwark", "mult": 0.0, "add": 45}}}],  # one more row: 5 in a row
+	"mace": [
+		{"rows": {"four": {"target": "front"}}},  # a keyword: Smash CLEAVEs
+		{"rows": {"pair": {"enhance": {"add": 4}}, "four": {"mult": 4.0}}}],  # numbers
+	"dagger": [
+		{"dice": null},  # its d4 a d6 again
+		{"adds": ["backstab"]}],  # a new row: 1 1
+	"axe": [
+		{"rows": {"four": {"add": 14}, "five": {"add": 90}}},  # numbers
+		{"rows": {"three": {"name": "Hack", "mult": 1.0, "add": 8}}}],  # one more row: 3 same
+	"spear": [
+		{"rows": {"three": {"add": 10}}},  # numbers
+		{"adds": ["lunge"]}],  # a new row: 6 6
+	"buckler": [
+		{"rows": {"run2": {"enhance": {"add": 4}}, "run3": {"also": {"damage": 10}}}},  # numbers
+		{"rows": {"small": {"name": "Counter", "mult": 0.0, "add": 16, "also": {"damage": 8}}}}],  # one more row
+	"tower": [
+		{"rows": {"run2": {"mult": 2.5}, "large": {"add": 55}}},  # numbers
+		{"rows": {"run3": {"name": "Brace wall", "mult": 1.5, "add": 4}}}],  # one more row: fills its window
+	"greatsword": [
+		{"rows": {"full": {"name": "Whirlwind", "effect": "damage", "mult": 0.0, "add": 30}}}],
+	"bow": [{"dice": [6, 10]}],
+	"talisman": [
+		{"adds_plus": {"smite": {"need": "d20_top"}}},  # Smite on 19 too
+		{"adds_plus": {"smite": {"need": "d20_top", "add": 45}, "prayer": {"mult": 1.0}}}],  # numbers
+	"coin": [
+		{"rolls": 2},
+		{"adds": ["fortune"]}],  # a new row: 1 6
+	"herbs": [
+		{"heal_high": 3, "lines": ["5S AND UP USED:", "HEAL 3 EACH"]},
+		{"heal_high": 4, "lines": ["5S AND UP USED:", "HEAL 4 EACH"]}],
 }
 const UPGRADE_PRICE := 45  # in the shop
 

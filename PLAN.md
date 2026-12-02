@@ -417,6 +417,15 @@ heavy dice on velvet")
   after the first kills one; tapping the enemy that used it lands the first.
   Block and heal rows: tapped twice, as before.
 
+- UPGRADES: two levels for every weapon, shield and accessory (+ then ++),
+  a mix of kinds to playtest (Data.PLUS, MY CALLS): numbers (Sword+,
+  Shield+, Axe+, Buckler+, Tower+, Mace++, Talisman++, Herbs); ONE MORE ROW,
+  the card growing over it (Sword++ Finish on 5 same, Shield++ Bulwark on 5
+  in a row, Axe++ Hack on 3 same, Buckler++ Counter on 4 in a row, Tower++
+  Brace wall filling its window); a NEW SPECIAL ROW, its own little card at
+  the bottom (Dagger++ Backstab 1 1, Spear++ Lunge 6 6, Coin++ Fortune 1 6);
+  a KEYWORD (Mace+: Smash CLEAVEs). Dev --up sword,sword.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").
