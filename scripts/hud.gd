@@ -660,7 +660,7 @@ func _effect_icon(at: Vector2, effect: String, col := Color(0, 0, 0, 0)) -> void
 		col = EFFECT_COLOR.get(effect, Pal.PENCIL)
 	match effect:
 		"damage":  # a sword: a broad blade up to the right, a crossguard, the grip
-			var rows := ["....##", "...###", "#.###.", ".##...", ".##...", "#..#.."]
+			var rows := ["....##", "...###", "#.###.", ".###..", ".##...", "#..#.."]
 			for y in rows.size():
 				for x in rows[y].length():
 					if rows[y][x] == "#":
@@ -1878,7 +1878,7 @@ func _intent_badge(r: Rect2, i: int) -> void:
 
 ## 7x7 signs for the intent tags.
 const BIG_ICONS := {
-	"attack": [".....##", "....###", "...###.", "#.###..", ".##....", ".##....", "#..#..."],
+	"attack": [".....##", "....###", "...###.", "#.###..", ".###...", ".##....", "#..#..."],
 	"block": ["#######", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
 	"grow": ["..###..", "..###..", "#######", "#######", "#######", "..###..", "..###.."],
 	"heal": [".##.##.", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
