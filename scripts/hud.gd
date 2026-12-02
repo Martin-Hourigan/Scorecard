@@ -1048,7 +1048,7 @@ func overlay_lines(o: String) -> Array:
 	return out
 
 
-## " SWEEP", " PIERCE", " SPLIT" - the name for who it hits (or "").
+## " CLEAVE", " PIERCE", " SPLIT" - the name for who it hits (or "").
 func _keyword_of(d: Dictionary) -> String:
 	if d.get("split", false):
 		return " SPLIT"
@@ -2409,7 +2409,7 @@ func row_tip(e: Dictionary) -> Array:
 	for k in d.get("also", {}):
 		out.append(["+%d" % d.also[k] + (" TARGET" if k == "damage" else ""), EFFECT_COLOR[k].darkened(0.2), false, k])
 	if d.get("always", false):
-		out.append(["ALWAYS", Pal.PENCIL])
+		out.append(["STAPLE", Pal.PENCIL])
 	return out
 
 

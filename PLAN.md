@@ -400,13 +400,14 @@ heavy dice on velvet")
   the card as each blow X2 (10X2).
 
 - KEYWORDS (Martin: names for effects, not sentences): TARGET (the enemy
-  you picked), SWEEP (the whole front row), PIERCE (the target and the one
-  behind), SPLIT (two blows, tap a target for each), ALWAYS, BLOCK, and the
+  you picked), CLEAVE (the whole front row; Martin: not SWEEP), PIERCE (the
+  target and the one behind), SPLIT (two blows, tap a target for each), STAPLE
+  (never crossed out; Martin: not ALWAYS), BLOCK, and the
   enemies' THORNS POISON FREEZE SEAL STEAL ROLL GROW RALLY SHIELD SUMMON RAGE
   FLEE - all listed in OPTIONS > KEYWORDS (Data.KEYWORDS). Effects as signs:
   an ORANGE SWORD (damage), BLUE SHIELD (block), RED HEART (heal); plus for a
   buff, minus for a debuff. Tips, reward slips, shop and equip lines: sign +
-  number + keyword ("16 TARGET", "10X2 SPLIT", "+9 SWEEP").
+  number + keyword ("16 TARGET", "10X2 SPLIT", "+9 CLEAVE"; the Sweeping overlay card is Cleaving).
 
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing

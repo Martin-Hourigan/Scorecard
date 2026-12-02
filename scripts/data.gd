@@ -42,14 +42,14 @@ const STANDARD := {
 ## A class: its rows, and what it can hold - the fighter one-handed weapons
 ## (right hand), shields (left), and accessories.
 const CLASSES := {"fighter": {"name": "Fighter", "rows": STANDARD, "holds": ["weapon", "shield", "accessory"]}}
-const TARGET_TEXT := {"front": "SWEEP", "pierce": "PIERCE"}
+const TARGET_TEXT := {"front": "CLEAVE", "pierce": "PIERCE"}
 ## The names for what things do, and what each means (OPTIONS > KEYWORDS).
 const KEYWORDS := [
 	["TARGET", "THE ENEMY YOU PICKED"],
-	["SWEEP", "HITS THE WHOLE FRONT ROW"],
+	["CLEAVE", "HITS THE WHOLE FRONT ROW"],
 	["PIERCE", "HITS THE TARGET AND THE ONE BEHIND"],
 	["SPLIT", "TWO BLOWS: TAP A TARGET FOR EACH"],
-	["ALWAYS", "NEVER CROSSED OUT"],
+	["STAPLE", "NEVER CROSSED OUT"],
 	["BLOCK", "SOAKS UP HITS TILL YOUR NEXT TURN"],
 	["THORNS", "HIT IT AND YOU TAKE DAMAGE TOO"],
 	["POISON", "LOSE IT EACH TURN THEN 1 LESS"],
@@ -175,7 +175,7 @@ const OVERLAYS := {
 	"whetted": {"name": "Whetted", "row": "two_pair", "add": 5, "color": Color(0.55, 0.65, 0.85)},
 	"leeching": {"name": "Leeching", "row": "two_pair", "also": {"heal": 3}, "color": Color(0.5, 0.75, 0.45)},
 	"weighted": {"name": "Weighted", "row": "three", "add": 6, "color": Color(0.6, 0.6, 0.62)},
-	"sweeping": {"name": "Sweeping", "row": "four", "target": "front", "color": Color(0.82, 0.6, 0.3)},
+	"sweeping": {"name": "Cleaving", "row": "four", "target": "front", "color": Color(0.82, 0.6, 0.3)},
 	"crushing": {"name": "Crushing", "row": "four", "mult": 1.0, "color": Color(0.7, 0.4, 0.35)},
 	"guarded": {"name": "Guarded", "row": "four", "also": {"block": 8}, "color": Color(0.45, 0.55, 0.75)},
 	"final": {"name": "Final", "row": "five", "add": 25, "color": Color(0.8, 0.3, 0.3)},

@@ -991,7 +991,7 @@ func _tips() -> void:
 	check(words.any(func(w): return w.ends_with("SPLIT")), "  two blows: SPLIT", str(words))
 	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
 	words = g.hud.row_tip(g._entry("four")).map(func(l): return l[0])
-	check(words.any(func(w): return w.ends_with("SWEEP")), "  sweeping: SWEEP", str(words))
+	check(words.any(func(w): return w.ends_with("CLEAVE")), "  the front row: CLEAVE", str(words))
 	g.hud._input(_touch(Vector2(2, 2), true))
 	check(g.tip == "", "  the next tap clears it")
 
