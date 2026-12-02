@@ -409,6 +409,14 @@ heavy dice on velvet")
   buff, minus for a debuff. Tips, reward slips, shop and equip lines: sign +
   number + keyword ("16 TARGET", "10X2 SPLIT", "+9 CLEAVE"; the Sweeping overlay card is Cleaving).
 
+- AIMING BY HAND (Martin: "you tap on the attack and you tap on the enemy";
+  nothing hits on its own): an attack's row tapped picks it (the enemies
+  pulse); tapping an enemy then uses it on that one (CLEAVE: the front row,
+  PIERCE: it and the one behind). Tapping the attack's row again lets it go.
+  Two blows: both blows wait for a tap each - even with one enemy, even
+  after the first kills one; tapping the enemy that used it lands the first.
+  Block and heal rows: tapped twice, as before.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

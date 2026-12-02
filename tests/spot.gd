@@ -210,7 +210,10 @@ func _turns() -> void:
 	g.roll()
 	g.tap_box("two_pair")
 	g.tap_box("two_pair")
-	check(g._entry("two_pair").used and g.spent.size() == 4, "  or two pairs")
+	check(g.pending_blow > 0 and g.blows_left == 2, "  or two pairs: both blows wait for a tap, even on one enemy")
+	g.land_blow(g.target)
+	g.land_blow(g.target)
+	check(g._entry("two_pair").used and g.spent.size() == 4 and g.pending_blow == 0, "  ...tapped twice: both land")
 	g.hud.tap(g.L.end.get_center())
 	check(not g.rolled, "  the END TURN button ends the turn")
 	g.fixed_d6 = [1, 2, 4, 5, 6]
@@ -670,6 +673,8 @@ func _enemies() -> void:
 	await frames(30)
 	check(g.look == 1.0 and g.table.camera.rotation_degrees.x > -45.0 and g.hud.shift() > 0, "looking up: the view tilts up along the table, the table falls away below", str(g.table.camera.rotation_degrees.x))
 	check(g.hud.standee(2).size.y > 40 and g.hud.standee(2).end.y < g.hud.stage_bottom(), "  the enemies' cards stand at its far end, in view", str(g.hud.standee(2)))
+	g.pick_target(0)
+	g.expanded = -1
 	var p: Vector2 = g.hud.standee(2).get_center()
 	g.hud._input(_touch(p, true))
 	g.hud._input(_touch(p, false))
@@ -679,7 +684,23 @@ func _enemies() -> void:
 	p = g.hud.plate(0).get_center()
 	g.hud._input(_touch(p, true))
 	g.hud._input(_touch(p, false))
-	check(g.target == 0 and g.look == 0.0, "  looking down at the table: its plate along the top picks it too")
+	check(g.target == 0 and g.look == 0.0, "  looking down at the table: its plate along the top picks it too", "%d %s %s %s" % [g.target, g.look, g.selected, g.reachable_enemies()])
+	# an attack picked on the card, then an enemy tapped: it hits that one
+	g.hp = g.max_hp
+	for e in g.enemies:
+		if e != null:
+			e.hp = 50
+	g.fixed_d6 = [5, 5, 1, 2, 3]
+	g.rolled = false
+	g.rolls_left = 3
+	g.roll()
+	g.tap_box("pair", true)
+	g.tap_box("pair", true)
+	check(g.selected == "" and g.enemies[0].hp == 50, "  an attack's row tapped twice by hand: let go, nothing hit")
+	g.tap_box("pair", true)
+	g.hud._input(_touch(g.hud.plate(2).get_center(), true))
+	g.hud._input(_touch(g.hud.plate(2).get_center(), false))
+	check(g.enemies[2].hp == 40 and g.target == 2, "  an attack picked, then an enemy tapped: it hits that one", str(g.enemies[2].hp))
 	# enemy cards: names cut to fit, what they do listed, tap the picked one again to open it
 	check(g.hud.fit_name("Skeleton", 40) == "SKELETON" and g.hud.fit_name("Skeleton", 24) == "SKLTN", "a name too long for its card: vowels dropped (SKLTN)", g.hud.fit_name("Skeleton", 24))
 	var lines: Array = g.hud.stat_lines({"def": Data.ENEMIES.bandit, "grow": 0})
@@ -761,9 +782,9 @@ func _enemies() -> void:
 	g.pick_target(0)
 	g._entry("four").def = Rules.overlaid(g._entry("four").def, Data.OVERLAYS.sweeping)
 	g.selected = "four"
-	check(g.hud.will_hit() == g.reachable_enemies(), "a front-row box picked: every enemy it would hit lights up", str(g.hud.will_hit()))
+	check(g.hud.will_hit() == g.reachable_enemies(), "a front-row box picked: every enemy it would hit lights up", "%s %s %s %s" % [g.hud.will_hit(), g.mode, g.reachable_enemies(), g._entry("four").is_empty()])
 	g.selected = "pair"
-	check(g.hud.will_hit() == [0], "  a single-target box: just the picked one")
+	check(g.hud.will_hit() == g.reachable_enemies(), "  a single-target box: any of them, tap the one to hit")
 	g.selected = "run2"
 	check(g.hud.will_hit().is_empty(), "  a block: nobody")
 	g.selected = ""

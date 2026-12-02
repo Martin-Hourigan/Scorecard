@@ -67,10 +67,12 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch and e.pressed and game.tip != "" and not game.options_open:
 		game.tip = ""  # a tip shown: any tap clears it (and still does what it does)
 	if game.pending_blow > 0 and game.mode == "fight" and e is InputEventScreenTouch:
-		if e.pressed:  # the second blow lands on the one touched (else the one picked)
-			game.land_blow(enemy_at(e.position))
-		get_viewport().set_input_as_handled()
-		return
+		var at_enemy := enemy_at(e.position)
+		if at_enemy in game.reachable_enemies():  # a blow waiting: it lands on the one tapped
+			if e.pressed:
+				game.land_blow(at_enemy)
+			get_viewport().set_input_as_handled()
+			return
 	if _options_input(e):
 		return
 	if _map_input(e):
@@ -147,10 +149,12 @@ func _tap_outside(p: Vector2) -> void:
 	if game.mode == "fight" and not game.L.get("sheet", false) and card_rect().has_point(p):
 		for r in rows():  # the card (sideways), where it is on screen
 			if r[1].has_point(p):
-				game.tap_box(r[0])
+				game.tap_box(r[0], true)
 		return
 	if p.y < stage_bottom():
 		var hit := enemy_at(p)
+		if hit >= 0 and game.strike(hit):  # an attack picked on the card: it hits the one tapped
+			return
 		if hit >= 0 and (hit == game.target or not hit in game.reachable_enemies()) and game.mode == "fight":
 			game.expanded = hit  # picked already (or out of reach): open its card up big
 		elif hit >= 0:
@@ -179,7 +183,7 @@ func _sheet_release(p: Vector2) -> void:
 		return
 	for r in rows():
 		if r[1].has_point(p):
-			game.tap_box(r[0])
+			game.tap_box(r[0], true)
 			return
 	game.sheet_to = 0.0 if game.sheet_to > 0.5 else 1.0
 
@@ -1984,7 +1988,7 @@ func will_hit() -> Array:
 	var e: Dictionary = game._entry(game.selected)
 	if e.is_empty() or e.def.effect != "damage":
 		return []
-	return game.targets_for(e.def)
+	return game.reachable_enemies()  # any of them can be tapped to take it
 
 
 ## A little red pointer at the picked enemy's plate.

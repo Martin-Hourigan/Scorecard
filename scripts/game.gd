@@ -91,6 +91,7 @@ var block := 0
 var tip := ""  # what's being explained: "row:<id>", "charm:<id>", "you" (a tap shows it, the next tap clears it)
 var pending_blow := 0  # two blows: how hard each is, waiting for you to tap who they land on
 var blows_left := 0  # ...and how many are still to land
+var pending_def := {}  # ...and the box they're from (who each hits: one, cleave, pierce)
 var poison := 0  # you lose this at the start of your turn (then 1 less)
 var freeze_next := 0  # dice to start your next turn stuck on 1
 var steal_next := 0  # rolls taken from your next turn
@@ -686,7 +687,10 @@ func toggle_keep(d) -> void:
 
 ## A box tapped: the first tap picks it, the same one again uses it (if the
 ## dice left make its pattern).
-func tap_box(id: String) -> void:
+## by_hand (a finger on the card): an attack is aimed by tapping an enemy, so
+## tapping its row again just lets it go. (Scripted, the second tap uses it
+## on the one picked.)
+func tap_box(id: String, by_hand := false) -> void:
 	if mode == "fight" and (not rolled or busy):  # nothing to use it with: just say what it does
 		tip = "" if tip == "row:" + id else "row:" + id
 		return
@@ -699,7 +703,24 @@ func tap_box(id: String) -> void:
 		selected = id
 		table.highlight(box_dice(entry))  # the dice it would use hop up
 		return
+	if by_hand and entry.def.effect == "damage":  # an attack: tap who it hits
+		selected = ""
+		table.highlight([])
+		return
 	use_box(id)
+
+
+## An enemy tapped with an attack picked on the card: that attack, at it.
+## False if nothing was picked to hit it with.
+func strike(i: int) -> bool:
+	if mode != "fight" or busy or selected == "" or pending_blow > 0 or not i in reachable_enemies():
+		return false
+	var entry := _entry(selected)
+	if entry.is_empty() or entry.def.effect != "damage" or preview(entry) < 0:
+		return false
+	target = i
+	use_box(selected, i)
+	return true
 
 
 ## The dice a box would use now (indices), or none if its pattern isn't there.
@@ -732,7 +753,7 @@ func _dice_for(values: Array, need: String) -> Array:
 	return out
 
 
-func use_box(id: String) -> void:
+func use_box(id: String, at := -1) -> void:
 	var e := _entry(id)
 	var n := preview(e)
 	if n < 0:
@@ -751,13 +772,13 @@ func use_box(id: String) -> void:
 		match e.def.effect:
 			"damage":
 				var split: Array = Rules.blows(e.def, dice_values(), d20()) if e.def.get("split", false) else [n]
-				if split.size() > 1 and e.def.get("target", "one") == "one" and reachable_enemies().size() > 1:
-					pending_blow = split[0]  # two blows: tap who each lands on (the same one twice, or two)
+				if split.size() > 1:  # two blows: each tapped onto an enemy (the same one twice, or two)
+					pending_blow = split[0]
 					blows_left = split.size()
+					pending_def = e.def
 				else:
-					for b in split:
-						for t in targets_for(e.def):
-							hit_enemy(t, b)
+					for t in targets_for(e.def):
+						hit_enemy(t, n)
 				if mode != "fight":  # thorns: you fell
 					return
 			"block":
@@ -786,25 +807,23 @@ func use_box(id: String) -> void:
 		for x in card:
 			x.used = false
 			x.wrote = 0
+	if pending_blow > 0 and at >= 0:  # the enemy tapped to use it takes the first blow
+		land_blow(at)
+		return
 	_after_box()
 
 
 ## Two blows' second: where it lands (a reachable enemy; else the picked one).
 func land_blow(i: int) -> void:
-	if pending_blow <= 0:
+	if pending_blow <= 0 or not i in reachable_enemies():
 		return
-	if not i in reachable_enemies():
-		_auto_target()
-		i = target
 	var n := pending_blow
 	blows_left -= 1
 	if blows_left <= 0:
 		pending_blow = 0
-	if i >= 0:
-		hit_enemy(i, n)
-	if blows_left > 0 and reachable_enemies().size() <= 1:  # only one left standing: the rest land on it
-		land_blow(target)
-		return
+	target = i
+	for t in targets_for(pending_def):  # the one tapped (and, piercing, the one behind)
+		hit_enemy(t, n)
 	if mode == "fight":
 		_after_box()
 
