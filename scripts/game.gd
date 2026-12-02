@@ -847,7 +847,7 @@ func _stun(i: int, def: Dictionary) -> void:
 		_pop(i, "STUN", Color(0.9, 0.75, 0.2))
 
 
-## SPILL: all on one; once it's dead, what's left goes on to the next one
+## TRAMPLE: all on one; once it's dead, what's left goes on to the next one
 ## (front row first), and on.
 func _spill(i: int, n: int) -> void:
 	var left := n
