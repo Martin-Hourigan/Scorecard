@@ -8,6 +8,41 @@ const Data = preload("res://scripts/data.gd")
 ## (3.5), whatever they show - four 1s hit as hard as four 6s. The rows that
 ## are about the numbers themselves (the d20's, Chance, 1s 2s..) keep them.
 static var fixed := false
+## SMALL NUMBERS (an option): every number about a die's worth smaller
+## (each /3.5, at least 1) - Strike 2, a rat's bite 1 - your health 12; the
+## enemies' health smaller too but only half as much, so fights last twice as
+## long.
+static var small := false
+const SMALL := 3.5
+const SMALL_ENEMY_HP := 2.0 / 3.5
+const SMALL_PLAYER_HP := 0.3
+
+
+## A number in small numbers (0 and below as they are).
+static func sc(n: int) -> int:
+	if not small or n <= 0:
+		return n
+	return maxi(1, roundi(n / SMALL))
+
+
+## An enemy's health, in small numbers.
+static func enemy_hp(n: int) -> int:
+	return maxi(1, roundi(n * SMALL_ENEMY_HP)) if small else n
+
+
+## Your health, in small numbers.
+static func player_hp(n: int) -> int:
+	return maxi(1, roundi(n * SMALL_PLAYER_HP)) if small else n
+
+
+## An enemy's move with its number in small numbers (counts - freeze, steal,
+## seal - and gold as they are).
+static func scale_move(m: Array) -> Array:
+	if not small or m.size() < 2 or not m[0] in ["attack", "block", "grow", "heal", "rally", "shield", "poison"]:
+		return m
+	var out := m.duplicate()
+	out[1] = sc(int(m[1]))
+	return out
 const AVERAGE_DIE := 3.5
 const KEEPS_NUMBERS := ["any", "d20", "twenty", "d20_top", "low", "high", "ones", "twos", "threes", "fours", "fives", "sixes"]
 ## How many dice each pattern takes.
@@ -32,8 +67,8 @@ static func fixed_amount(b: Dictionary) -> int:
 		return -1
 	var n := int(floor(PATTERN_DICE[b.need] * AVERAGE_DIE * float(b.mult)))
 	if b.get("split", false):
-		return (int(floor(n / 2.0)) + int(b.add)) * 2
-	return n + int(b.add)
+		return sc(int(floor(n / 2.0)) + int(b.add)) * 2
+	return sc(n + int(b.add))
 
 
 ## How many dice show each number: number -> count.
@@ -188,7 +223,7 @@ static func amount(b: Dictionary, dice: Array, d20: int) -> int:
 		for x in blows(b, dice, d20):
 			n += x
 		return n
-	return int(floor(p * float(b.mult))) + int(b.add)
+	return sc(int(floor(p * float(b.mult))) + int(b.add))
 
 
 ## A split box's two blows: its dice added (times mult), halved, plus add
@@ -197,7 +232,7 @@ static func blows(b: Dictionary, dice: Array, d20: int) -> Array:
 	var p := _worth(b.need, dice, d20)
 	if p < 0:
 		return []
-	var each := int(floor(p * float(b.mult) / 2.0)) + int(b.add)
+	var each := sc(int(floor(p * float(b.mult) / 2.0)) + int(b.add))
 	return [each, each]
 
 

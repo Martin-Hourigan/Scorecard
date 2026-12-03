@@ -38,6 +38,7 @@ var hud_vp: SubViewport
 var stage  # the enemies' end of the table (3D)
 var L := {}  # the layout in use
 var rotation := "auto"  # the ROTATION setting
+var small_numbers := true  # the SMALL NUMBERS setting (Rules.small)
 var fixed_amounts := true  # the FIXED AMOUNTS setting (Rules.fixed): a pattern does the same whatever numbers make it
 var auto_card := true  # the AUTO CARD setting: upright, the scorecard tucks away for a throw, up again once the dice line up
 var all_in_view := true  # the enemies along the top, no looking up (the only view now; LOOK UP kept for later)
@@ -199,6 +200,19 @@ func _dev_args() -> void:
 				_start_fight([[v, 1]])
 			"--selected":  # a box picked on the card (to see who it'd hit)
 				selected = v
+			"--small":  # SMALL NUMBERS and FIXED AMOUNTS on, for this run only (enemies dealt again)
+				small_numbers = true
+				Rules.small = true
+				fixed_amounts = true
+				Rules.fixed = true
+				max_hp = Rules.player_hp(Data.PLAYER.hp)
+				hp = max_hp
+				for k in enemies.size():
+					if enemies[k] != null:
+						enemies[k] = _new_enemy(enemies[k].kind)
+			"--big":  # SMALL NUMBERS off, for this run only
+				small_numbers = false
+				Rules.small = false
 			"--fixed":  # FIXED AMOUNTS on, for this run only
 				fixed_amounts = true
 				Rules.fixed = true
@@ -284,7 +298,7 @@ func new_run() -> void:
 	extra_dice = []
 	picked = ""
 	overlays = {}
-	max_hp = Data.PLAYER.hp
+	max_hp = Rules.player_hp(Data.PLAYER.hp)
 	hp = max_hp
 	gold = 0
 	won = false
@@ -428,7 +442,7 @@ func buy(k: int) -> bool:
 	gold -= s[1]
 	match s[0]:
 		"mend":
-			hp = mini(max_hp, hp + Data.MEND)
+			hp = mini(max_hp, hp + Rules.sc(Data.MEND))
 		_:
 			if s[0].begins_with("die:"):
 				extra_dice.append(int(s[0].substr(4)))
@@ -481,7 +495,7 @@ func _start_fight(group: Array) -> void:
 	table.set_dice(Rules.dice_for(gear, extra_dice, upgraded))
 	_new_turn()
 	if charms.has("knot"):
-		block += Data.CHARM_NUMBERS.knot
+		block += Rules.sc(Data.CHARM_NUMBERS.knot)
 		_kick("knot")
 	look = 1.0  # a fight starts looking at the enemies
 	look_to = 1.0
@@ -490,7 +504,8 @@ func _start_fight(group: Array) -> void:
 
 func _new_enemy(kind: String) -> Dictionary:
 	var def: Dictionary = Data.ENEMIES[kind]
-	return {"kind": kind, "def": def, "hp": int(def.hp), "block": 0, "grow": 0, "move": 0, "shake": 0.0, "raged": false}
+	var hp0 := Rules.enemy_hp(int(def.hp))
+	return {"kind": kind, "def": def, "hp": hp0, "max_hp": hp0, "block": 0, "grow": 0, "move": 0, "shake": 0.0, "raged": false}
 
 
 func _new_turn() -> void:
@@ -576,9 +591,10 @@ func intent(i: int) -> Array:
 	return moves[enemies[i].move % moves.size()]
 
 
-## An enemy's moves now (its rage ones once it has raged).
+## An enemy's moves now (its rage ones once it has raged), in the numbers in use.
 func moves_of(e: Dictionary) -> Array:
-	return e.def.rage if e.get("raged", false) else e.def.moves
+	var list: Array = e.def.rage if e.get("raged", false) else e.def.moves
+	return list.map(func(m): return Rules.scale_move(m))
 
 
 # ── Your turn ──────────────────────────────────────────────────────────────────
@@ -683,7 +699,7 @@ func preview(entry: Dictionary) -> int:
 		return -1
 	var n := Rules.amount(entry.def, dice_values(), d20())
 	if n >= 0 and entry.id == "pair" and charms.has("whetstone"):
-		n += Data.CHARM_NUMBERS.whetstone
+		n += Rules.sc(Data.CHARM_NUMBERS.whetstone)
 	return n
 
 
@@ -801,14 +817,14 @@ func use_box(id: String, at := -1) -> void:
 			var m: int = int(e.def.also[k])
 			match k:
 				"block":
-					block += m
-					_pop(-1, "+%d" % m, Color(0.55, 0.7, 0.85))
+					block += Rules.sc(m)
+					_pop(-1, "+%d" % Rules.sc(m), Color(0.55, 0.7, 0.85))
 				"heal":
-					_heal(m)
+					_heal(Rules.sc(m))
 				"damage":
 					_auto_target()
 					if target >= 0:
-						hit_enemy(target, m)
+						hit_enemy(target, Rules.sc(m))
 		if mode != "fight":
 			return
 		_passives(used)
@@ -881,18 +897,18 @@ func _after_box() -> void:
 func _passives(used: Array) -> void:
 	var high := used.filter(func(v): return v >= 5).size()
 	if charms.has("mending") and high > 0:
-		_heal(high * Data.CHARM_NUMBERS.mending)
+		_heal(high * Rules.sc(Data.CHARM_NUMBERS.mending))
 		_kick("mending")
 	if count_of("heal_high") > 0 and high > 0:
-		_heal(high * count_of("heal_high"))
+		_heal(high * Rules.sc(count_of("heal_high")))
 	var ones := used.filter(func(v): return v == 1).size()
 	if charms.has("iron_ring") and ones > 0:
-		block += ones * Data.CHARM_NUMBERS.iron_ring
+		block += ones * Rules.sc(Data.CHARM_NUMBERS.iron_ring)
 		_kick("iron_ring")
 	if charms.has("snake_eyes") and dice_values().filter(func(v): return v == 1).size() >= 2:
 		_auto_target()
 		if target >= 0:
-			hit_enemy(target, Data.CHARM_NUMBERS.snake_eyes)
+			hit_enemy(target, Rules.sc(Data.CHARM_NUMBERS.snake_eyes))
 		_kick("snake_eyes")
 
 
@@ -918,13 +934,13 @@ func hit_enemy(i: int, n: int) -> void:
 	anims.append(["slash", i, ANIM_TIME])
 	_pop(i, "-%d" % (n - soak), Pal.RED if n > soak else Color(0.55, 0.7, 0.85))
 	if e.def.has("thorns") and n > 0:  # thorns: it hurts to hit
-		hp = maxi(0, hp - int(e.def.thorns))
+		hp = maxi(0, hp - Rules.sc(int(e.def.thorns)))
 		shake.you = 0.2
-		_pop(-1, "-%d" % e.def.thorns, Pal.RED)
+		_pop(-1, "-%d" % Rules.sc(int(e.def.thorns)), Pal.RED)
 		if hp <= 0:
 			mode = "over"
 			won = false
-	if e.def.has("rage") and not e.raged and e.hp > 0 and e.hp * 2 <= int(e.def.hp):  # at half health: it rages
+	if e.def.has("rage") and not e.raged and e.hp > 0 and e.hp * 2 <= int(e.max_hp):  # at half health: it rages
 		e.raged = true
 		e.move = 0
 		e.shake = 0.6
@@ -1004,11 +1020,11 @@ func _enemy_turn() -> void:
 			"heal":  # the most hurt of them
 				var best := -1
 				for j in 6:
-					if alive(j) and enemies[j].def.hp - enemies[j].hp > (enemies[best].def.hp - enemies[best].hp if best >= 0 else 0):
+					if alive(j) and enemies[j].max_hp - enemies[j].hp > (enemies[best].max_hp - enemies[best].hp if best >= 0 else 0):
 						best = j
 				if best >= 0:
 					var f: Dictionary = enemies[best]
-					var got: int = mini(m[1], int(f.def.hp) - f.hp)
+					var got: int = mini(m[1], int(f.max_hp) - f.hp)
 					f.hp += got
 					_pop(best, "+%d" % got, Color(0.5, 0.8, 0.45))
 			"rally":
@@ -1236,12 +1252,12 @@ func _do(list: Array) -> void:
 				gold = maxi(0, gold + int(d[1]))
 			"hp":
 				if d[1] > 0:
-					_heal(int(d[1]))
+					_heal(Rules.sc(int(d[1])))
 				else:
-					hp = maxi(1, hp + int(d[1]))
+					hp = maxi(1, hp - Rules.sc(-int(d[1])))
 			"max_hp":
-				max_hp += int(d[1])
-				hp += int(d[1])
+				max_hp += Rules.sc(int(d[1]))
+				hp += Rules.sc(int(d[1]))
 			"charm":
 				var new_charms: Array = Data.CHARMS.keys().filter(func(c): return not charms.has(c))
 				if not new_charms.is_empty():
@@ -1390,6 +1406,23 @@ func next_rotation() -> void:
 	_save_settings()
 
 
+## The SMALL NUMBERS button: on or off - your health and the enemies' (now)
+## rescaled to match.
+func toggle_small() -> void:
+	var was_small := small_numbers
+	small_numbers = not small_numbers
+	Rules.small = small_numbers
+	var f := Rules.SMALL_PLAYER_HP if small_numbers else 1.0 / Rules.SMALL_PLAYER_HP
+	max_hp = maxi(1, roundi(max_hp * f))
+	hp = clampi(roundi(hp * f), 1, max_hp)
+	for e in enemies:
+		if e != null:
+			var g := Rules.SMALL_ENEMY_HP if not was_small else 1.0 / Rules.SMALL_ENEMY_HP
+			e.max_hp = maxi(1, roundi(e.max_hp * g))
+			e.hp = clampi(roundi(e.hp * g), 0 if e.hp <= 0 else 1, e.max_hp)
+	_save_settings()
+
+
 ## The FIXED AMOUNTS button: on or off.
 func toggle_fixed() -> void:
 	fixed_amounts = not fixed_amounts
@@ -1414,11 +1447,14 @@ func toggle_view() -> void:
 
 
 func _save_settings() -> void:
+	if DisplayServer.get_name() == "headless":  # the tests: leave the player's settings alone
+		return
 	var cf := ConfigFile.new()
 	cf.set_value("screen", "rotation", rotation)
 	cf.set_value("screen", "all_in_view", all_in_view)
 	cf.set_value("screen", "auto_card", auto_card)
 	cf.set_value("play", "fixed", fixed_amounts)
+	cf.set_value("play", "small", small_numbers)
 	cf.save(SETTINGS)
 
 
@@ -1428,6 +1464,8 @@ func _load_settings() -> void:
 		rotation = str(cf.get_value("screen", "rotation", "auto"))
 		auto_card = bool(cf.get_value("screen", "auto_card", true))
 		fixed_amounts = bool(cf.get_value("play", "fixed", true))  # (a new key: on for everyone to start)
+		small_numbers = bool(cf.get_value("play", "small", true))
+	Rules.small = small_numbers
 	Rules.fixed = fixed_amounts
 	if not rotation in ROTATIONS:
 		rotation = "auto"

@@ -129,7 +129,7 @@ const GEAR := {
 	"talisman": {"name": "Talisman", "slot": "accessory", "color": Color(0.93, 0.72, 0.36), "add_die": 20, "adds": ["smite", "prayer"]},
 	"coin": {"name": "Lucky coin", "slot": "accessory", "color": Color(0.9, 0.8, 0.4), "rolls": 1},
 	"herbs": {"name": "Herb pouch", "slot": "accessory", "color": Color(0.5, 0.75, 0.45), "heal_high": 2,
-		"lines": ["5S AND UP USED:", "HEAL 2 EACH"]},
+		"lines": ["5S AND UP USED:", "HEAL {2} EACH"]},
 }
 ## Upgrades: two levels for each item (+ then ++), each on top of the last.
 ## Kinds, mixed to try: bigger numbers; ONE MORE ROW (its card grows to cover
@@ -171,8 +171,8 @@ const PLUS := {
 		{"rolls": 2},
 		{"adds": ["fortune"]}],  # a new row: 1 6
 	"herbs": [
-		{"heal_high": 3, "lines": ["5S AND UP USED:", "HEAL 3 EACH"]},
-		{"heal_high": 4, "lines": ["5S AND UP USED:", "HEAL 4 EACH"]}],
+		{"heal_high": 3, "lines": ["5S AND UP USED:", "HEAL {3} EACH"]},
+		{"heal_high": 4, "lines": ["5S AND UP USED:", "HEAL {4} EACH"]}],
 }
 const UPGRADE_PRICE := 45  # in the shop
 
@@ -182,12 +182,12 @@ const START_GEAR := {"left": "shield", "right": "sword", "accessory": "talisman"
 ## relics). "Used" dice: the ones that make the pattern of the box you use.
 ## lines: what it says on a slip or in the shop.
 const CHARMS := {
-	"mending": {"name": "Mending charm", "lines": ["5S AND 6S USED:", "HEAL 1 EACH"], "color": Color(0.5, 0.78, 0.45)},
-	"whetstone": {"name": "Whetstone", "lines": ["YOUR PAIR ROW:", "+2"], "color": Color(0.6, 0.62, 0.66)},
-	"iron_ring": {"name": "Iron ring", "lines": ["1S USED:", "BLOCK 2 EACH"], "color": Color(0.5, 0.52, 0.6)},
+	"mending": {"name": "Mending charm", "lines": ["5S AND 6S USED:", "HEAL {1} EACH"], "color": Color(0.5, 0.78, 0.45)},
+	"whetstone": {"name": "Whetstone", "lines": ["YOUR PAIR ROW:", "+{2}"], "color": Color(0.6, 0.62, 0.66)},
+	"iron_ring": {"name": "Iron ring", "lines": ["1S USED:", "BLOCK {2} EACH"], "color": Color(0.5, 0.52, 0.6)},
 	"gambler": {"name": "Gambler's token", "lines": ["A 6 ON YOUR", "FIRST THROW:", "+1 ROLL"], "color": Color(0.85, 0.3, 0.3)},
-	"knot": {"name": "Lucky knot", "lines": ["START A FIGHT", "WITH 5 BLOCK"], "color": Color(0.85, 0.7, 0.35)},
-	"snake_eyes": {"name": "Snake eyes", "lines": ["TWO 1S:", "+4 DAMAGE"], "color": Color(0.4, 0.65, 0.35)},
+	"knot": {"name": "Lucky knot", "lines": ["START A FIGHT", "WITH {5} BLOCK"], "color": Color(0.85, 0.7, 0.35)},
+	"snake_eyes": {"name": "Snake eyes", "lines": ["TWO 1S:", "+{4} DAMAGE"], "color": Color(0.4, 0.65, 0.35)},
 }
 const CHARM_NUMBERS := {"mending": 1, "whetstone": 2, "iron_ring": 2, "knot": 5, "snake_eyes": 4}
 
@@ -235,14 +235,14 @@ const OVERLAYS := {
 ## without that much.
 const EVENTS := {
 	"shrine": {"title": "A WAYSIDE SHRINE", "choices": [
-		{"text": "PRAY: HEAL 12", "do": [["hp", 12]]},
+		{"text": "PRAY: HEAL {12}", "do": [["hp", 12]]},
 		{"text": "LEAVE 25 GOLD: A CHARM", "need_gold": 25, "do": [["gold", -25], ["charm"]]},
 		{"text": "WALK ON", "do": []}]},
 	"gambler": {"title": "A DICE GAMBLER", "choices": [
 		{"text": "BET 20 GOLD: WIN 45?", "need_gold": 20, "do": [["gold", -20], ["chance", 0.5, [["gold", 45]], []]]},
 		{"text": "WALK ON", "do": []}]},
 	"traveller": {"title": "A WOUNDED TRAVELLER", "choices": [
-		{"text": "HELP: -6 HEALTH +A CARD", "do": [["hp", -6], ["overlay"]]},
+		{"text": "HELP: -{6} HEALTH +A CARD", "do": [["hp", -6], ["overlay"]]},
 		{"text": "ROB: +30 GOLD", "do": [["gold", 30]]},
 		{"text": "WALK ON", "do": []}]},
 	"forge": {"title": "AN EMPTY FORGE", "choices": [
@@ -252,7 +252,7 @@ const EVENTS := {
 		{"text": "SEARCH IT", "do": [["chance", 0.6, [["gold", 35]], [["fight"]]]]},
 		{"text": "WALK ON", "do": []}]},
 	"spring": {"title": "A COLD SPRING", "choices": [
-		{"text": "DRINK: +5 MOST HEALTH", "do": [["max_hp", 5]]},
+		{"text": "DRINK: +{5} MOST HEALTH", "do": [["max_hp", 5]]},
 		{"text": "WALK ON", "do": []}]},
 }
 

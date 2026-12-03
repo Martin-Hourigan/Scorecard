@@ -945,7 +945,7 @@ func item_lines(item: String, plus := false) -> Array:
 	if Data.CHARMS.has(item):
 		var lines := [["CHARM", Pal.PENCIL]]
 		for l in Data.CHARMS[item].lines:
-			lines.append([l, Data.CHARMS[item].color.darkened(0.45)])
+			lines.append([numbers(l), Data.CHARMS[item].color.darkened(0.45)])
 		return lines
 	var up: Array = game.upgraded + ([item] if plus else [])
 	var it: Dictionary = Rules.item(item, up)
@@ -963,7 +963,7 @@ func item_lines(item: String, plus := false) -> Array:
 			out.append(["  " + r.name.to_upper(), _ink_of(item)])
 			out.append(["  " + _how_much(r) + _keyword_of(r), _ink_of(item), false, r.effect])
 			for k in r.get("also", {}):
-				out.append(["  +%d" % r.also[k], _ink_of(item), false, k])
+				out.append(["  +%d" % Rules.sc(int(r.also[k])), _ink_of(item), false, k])
 	if it.has("dice"):
 		out.append(["A D%d IS A D%d" % it.dice, _ink_of(item)])
 	if it.has("add_die"):
@@ -974,7 +974,7 @@ func item_lines(item: String, plus := false) -> Array:
 	if it.has("rolls"):
 		out.append(["+%d ROLL" % it.rolls, _ink_of(item)])
 	for l in it.get("lines", []):
-		out.append([l, _ink_of(item)])
+		out.append([numbers(l), _ink_of(item)])
 	return out
 
 
@@ -1024,6 +1024,16 @@ func _die_name(what: String) -> String:
 	return "A coin" if sides == 2 else "A d%d" % sides
 
 
+## Words with {n} numbers in them, the numbers as they are now (small
+## numbers: smaller).
+func numbers(text: String) -> String:
+	var rx := RegEx.create_from_string("\\{(\\d+)\\}")
+	var out := text
+	for m in rx.search_all(text):
+		out = out.replace(m.get_string(0), str(Rules.sc(int(m.get_string(1)))))
+	return out
+
+
 ## An overlay card, described: the row it goes on (or NEW ROW and its
 ## numbers), what it changes.
 func overlay_lines(o: String) -> Array:
@@ -1036,14 +1046,14 @@ func overlay_lines(o: String) -> Array:
 		out.append([Data.need_text(r.need), ink])
 		out.append([_how_much(r) + _keyword_of(r), ink, false, r.effect])
 		for k in r.get("also", {}):
-			out.append(["+%d" % r.also[k], ink, false, k])
+			out.append(["+%d" % Rules.sc(int(r.also[k])), ink, false, k])
 		return out
 	out.append([Data.need_text(ov.row), Pal.PENCIL])
 	var now: Array = game.card.filter(func(x): return x.id == ov.row)  # the row as what you hold makes it
 	out.append([(now[0].def.name if not now.is_empty() else Data.STANDARD[ov.row].name).to_upper(), Pal.PENCIL])
 	var row_effect: String = now[0].def.effect if not now.is_empty() else Data.STANDARD[ov.row].effect
 	if int(ov.get("add", 0)) != 0:
-		out.append(["+%d" % ov.add, ink, false, row_effect])
+		out.append(["+%d" % Rules.sc(int(ov.add)), ink, false, row_effect])
 	if float(ov.get("mult", 0.0)) != 0.0:
 		out.append(["+X%s" % ov.mult, ink, false, row_effect])
 	if ov.has("target"):
@@ -1053,7 +1063,7 @@ func overlay_lines(o: String) -> Array:
 	if ov.get("spill", false):
 		out.append(["TRAMPLE", ink])
 	for k in ov.get("also", {}):
-		out.append(["+%d" % ov.also[k], ink, false, k])
+		out.append(["+%d" % Rules.sc(int(ov.also[k])), ink, false, k])
 	if game.overlays.has(ov.row) and game.overlays[ov.row] != o:
 		out.append(["(REPLACES " + Data.OVERLAYS[game.overlays[ov.row]].name.to_upper() + ")", Pal.PENCIL])
 	return out
@@ -1428,7 +1438,7 @@ func _shop_name(what: String) -> String:
 		return "UPGRADE " + Data.GEAR[what.substr(3)].name.to_upper()
 	if what.begins_with("die:"):
 		return _die_name(what).to_upper()
-	return {"mend": "MEND %d" % Data.MEND}.get(what, _name_of(what).to_upper() if Data.GEAR.has(what) or Data.CHARMS.has(what) or Data.OVERLAYS.has(what) else what)
+	return {"mend": "MEND %d" % Rules.sc(Data.MEND)}.get(what, _name_of(what).to_upper() if Data.GEAR.has(what) or Data.CHARMS.has(what) or Data.OVERLAYS.has(what) else what)
 
 
 func _tap_shop(p: Vector2) -> void:
@@ -1477,7 +1487,7 @@ func _draw_shop() -> void:
 		elif what.begins_with("die:"):
 			_text(Vector2(r.detail.position.x, y), "+" + _die_name(what).to_upper() + " FOR THE RUN", Pal.PENCIL)
 		else:
-			_text(Vector2(r.detail.position.x, y), "HEAL %d" % Data.MEND, Pal.PENCIL)
+			_text(Vector2(r.detail.position.x, y), "HEAL %d" % Rules.sc(Data.MEND), Pal.PENCIL)
 	draw_rect(r.leave, Pal.PAPER_DARK)
 	draw_rect(r.leave, Pal.INK, false, 1.0)
 	_text_mid(r.leave.get_center().x, r.leave.position.y + 3, "LEAVE", Pal.INK)
@@ -1750,7 +1760,7 @@ func _enemy_card(r: Rect2, e: Dictionary, i: int) -> void:
 	if e.block > 0:
 		_shield(Vector2(r.position.x + 4 * u + (14 if lines.size() > room else 0), r.end.y - 11 * u), e.block)
 	# health: a box in the bottom-right corner, like a Magic card's
-	var hp_text := "%d/%d" % [maxi(0, e.hp), e.def.hp]
+	var hp_text := "%d/%d" % [maxi(0, e.hp), e.max_hp]
 	var hw := Pal.width(hp_text, u)
 	var box := Rect2(r.end.x - hw - 6 * u, r.end.y - 11 * u, hw + 5 * u, 10 * u)
 	draw_rect(box, frame)
@@ -1791,7 +1801,7 @@ func stat_lines(e: Dictionary) -> Array:
 		var w := move_word(e, m)
 		out.append([("GROWS +%d" % m[1]) if m[0] == "grow" else w[0], w[1]])
 	if e.def.has("thorns"):
-		out.append(["THORNS %d" % e.def.thorns, Pal.RED.darkened(0.3)])
+		out.append(["THORNS %d" % Rules.sc(int(e.def.thorns)), Pal.RED.darkened(0.3)])
 	if e.def.has("rage") and not e.get("raged", false):
 		out.append(["RAGES AT 1/2", Pal.RED.darkened(0.3)])
 	if e.grow > 0:
@@ -1989,7 +1999,7 @@ func _draw_plate(i: int) -> void:
 		var col: Color = move_word(e, m)[1]
 		_move_icon(r.position + Vector2(4, 6), m[0], col)
 		_text(r.position + Vector2(9, 4), _move_number(e, m), col)
-	var frac: float = clampf(float(e.hp) / float(e.def.hp), 0.0, 1.0)
+	var frac: float = clampf(float(e.hp) / float(e.max_hp), 0.0, 1.0)
 	_text_right(Vector2(r.end.x - 2, r.position.y + 3), str(maxi(0, e.hp)), Pal.RED.darkened(0.1))  # its health, as a number
 	draw_rect(Rect2(r.position.x + 20, r.end.y - 3, 22, 1), Pal.PAPER_DARK.darkened(0.15))
 	draw_rect(Rect2(r.position.x + 20, r.end.y - 3, roundf(22 * frac), 1), Pal.RED)
@@ -2128,7 +2138,7 @@ func _draw_expanded(i: int) -> void:
 	draw_set_transform(Vector2.ZERO)
 	var y := art.end.y + 6
 	var x := inner.position.x + 8
-	var hp_text := "HEALTH %d/%d" % [maxi(0, e.hp), e.def.hp]
+	var hp_text := "HEALTH %d/%d" % [maxi(0, e.hp), e.max_hp]
 	_text(Vector2(x, y), hp_text, Pal.RED.darkened(0.15))
 	if e.block > 0:
 		_shield(Vector2(inner.end.x - 30, y - 1), e.block)
@@ -2148,7 +2158,7 @@ func _draw_expanded(i: int) -> void:
 		_text(Vector2(x, y), "STUNNED: SKIPS ITS NEXT TURN", Color(0.7, 0.55, 0.1))
 		y += 8
 	if e.def.has("thorns"):
-		_text(Vector2(x, y), "THORNS %d: HIT IT, TAKE %d" % [e.def.thorns, e.def.thorns], Pal.RED.darkened(0.3))
+		_text(Vector2(x, y), "THORNS %d: HIT IT, TAKE %d" % [Rules.sc(int(e.def.thorns)), Rules.sc(int(e.def.thorns))], Pal.RED.darkened(0.3))
 		y += 8
 	if e.def.has("rage") and not e.raged:
 		_text(Vector2(x, y), "AT HALF HEALTH IT RAGES", Pal.RED.darkened(0.3))
@@ -2280,7 +2290,7 @@ func _draw_event() -> void:
 		var ok: bool = game.can_choose(k)
 		_paper(rc, Pal.PAPER if ok else Pal.PAPER_DARK)
 		draw_rect(rc, Pal.INK if ok else Pal.PENCIL, false, 1.0)
-		_text_mid(rc.get_center().x, rc.position.y + 6, ev.choices[k].text, Pal.INK if ok else Pal.PENCIL)
+		_text_mid(rc.get_center().x, rc.position.y + 6, numbers(ev.choices[k].text), Pal.INK if ok else Pal.PENCIL)
 
 
 # ── Options: from the menu, or the cog in a run ────────────────────────────────
@@ -2318,16 +2328,17 @@ func _draw_cog() -> void:
 
 func options_rects() -> Dictionary:
 	var m := _mid()
-	var sheet := Rect2(m.x - 70, m.y - 64, 140, 150)
+	var sheet := Rect2(m.x - 70, m.y - 64, 140, 170)
 	var in_run: bool = game.mode != "menu"
 	return {
 		"sheet": sheet,
 		"rotation": Rect2(m.x - 60, m.y - 38, 120, 14),
 		"auto": Rect2(m.x - 60, m.y - 18, 120, 14),
 		"fixed": Rect2(m.x - 60, m.y + 2, 120, 14),
-		"keywords": Rect2(m.x - 60, m.y + 22, 120, 14),
-		"menu": Rect2(m.x - 60, m.y + 42, 120, 14) if in_run else Rect2(),
-		"back": Rect2(m.x - 30, m.y + 64, 60, 14),
+		"small": Rect2(m.x - 60, m.y + 22, 120, 14),
+		"keywords": Rect2(m.x - 60, m.y + 42, 120, 14),
+		"menu": Rect2(m.x - 60, m.y + 62, 120, 14) if in_run else Rect2(),
+		"back": Rect2(m.x - 30, m.y + 84, 60, 14),
 	}
 
 
@@ -2342,6 +2353,7 @@ func _draw_options() -> void:
 	draw_rect(Rect2(r.sheet.position.x + 6, r.sheet.position.y + 14, r.sheet.size.x - 12, 1), Pal.INK)
 	var labels := {"rotation": "ROTATION: " + game.rotation.to_upper(), "auto": "AUTO CARD: " + ("ON" if game.auto_card else "OFF"),
 		"fixed": "FIXED AMOUNTS: " + ("ON" if game.fixed_amounts else "OFF"), "keywords": "KEYWORDS",
+		"small": "SMALL NUMBERS: " + ("ON" if game.small_numbers else "OFF"),
 		"menu": "QUIT TO MENU", "back": "BACK"}
 	for k in labels:
 		var b: Rect2 = r[k]
@@ -2375,6 +2387,8 @@ func _options_input(e: InputEvent) -> bool:
 			game.toggle_auto_card()
 		elif r.fixed.has_point(e.position):
 			game.toggle_fixed()
+		elif r.small.has_point(e.position):
+			game.toggle_small()
 		elif r.menu.size.x > 0 and r.menu.has_point(e.position):
 			game.options_open = false
 			game.mode = "menu"
@@ -2433,7 +2447,7 @@ func row_tip(e: Dictionary) -> Array:
 		who = _keyword_of(d) if _keyword_of(d) != _extras_of(d) else " TARGET" + _extras_of(d)
 	out.append([how + who, EFFECT_COLOR[d.effect].darkened(0.2), false, d.effect])
 	for k in d.get("also", {}):
-		out.append(["+%d" % d.also[k] + (" TARGET" if k == "damage" else ""), EFFECT_COLOR[k].darkened(0.2), false, k])
+		out.append(["+%d" % Rules.sc(int(d.also[k])) + (" TARGET" if k == "damage" else ""), EFFECT_COLOR[k].darkened(0.2), false, k])
 	if d.get("always", false):
 		out.append(["STAPLE", Pal.PENCIL])
 	return out
@@ -2475,7 +2489,7 @@ func _draw_tip() -> void:
 		near = Rect2(game.L.charms - Vector2(5, 5), Vector2(10, 10))
 		lines.append([Data.CHARMS[c].name.to_upper(), Pal.INK])
 		for l in Data.CHARMS[c].lines:
-			lines.append([l, Data.CHARMS[c].color.darkened(0.45)])
+			lines.append([numbers(l), Data.CHARMS[c].color.darkened(0.45)])
 	else:
 		var id: String = game.tip.substr(4) if game.tip.begins_with("row:") else game.selected
 		for r in rows():

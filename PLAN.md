@@ -435,6 +435,16 @@ heavy dice on velvet")
   (4 same CLEAVE) is gone - 4 same cleaves anyway; Dazing (two pairs STUN)
   instead.
 
+- SMALL NUMBERS option (Martin: fights too quick, block never needed;
+  "Slay the Spire ... really small numbers"), ON by default: every number
+  /3.5 (at least 1) - Strike 2, two blows 3X2, Hammer 5 CLEAVE, Ruin 14, a
+  rat's bite 1, a knight's 3; your health 40 -> 12; enemies' health x2/3.5
+  (a rat 7, the drake 91) so fights last about twice as long. Counts (freeze,
+  steal, seal) and gold as they are. {n} in charm / event words shrink with
+  it. Switching it mid-run rescales your health and the enemies'. Dev
+  --small (with fixed amounts), --big. The tests no longer write the
+  settings file.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").

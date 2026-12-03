@@ -29,6 +29,8 @@ func _run() -> void:
 	await frames(3)
 	Rules.fixed = false  # the tests count the numbers (fixed amounts tested on their own)
 	g.fixed_amounts = false
+	Rules.small = false  # ...in big numbers (small numbers tested on their own)
+	g.small_numbers = false
 	if g.all_in_view:  # the tests start in the LOOK UP view, whatever was saved
 		g.all_in_view = false
 		g.set_layout(g.L.upright)
@@ -91,6 +93,10 @@ func _rules() -> void:
 	check(Rules.amount(Data.STANDARD.any, [6, 6, 6, 6, 6], 0) == 15 and Rules.amount(Data.EXTRA.prayer, [1, 1, 1, 1, 1], 17) == 8, "  Chance and the d20's rows still count the numbers")
 	check(Rules.amount(Data.STANDARD.pair, [4, 4, 1, 2, 3], 0) == 7, "  (a pair of 4s: 7, not 8)")
 	check(g.hud._amount_text(Data.STANDARD.two_pair, 20) == "10X2", "  two blows written as each blow X2")
+	Rules.small = true  # SMALL NUMBERS: a die's worth smaller
+	check(Rules.amount(Data.STANDARD.pair, [1, 1, 2, 3, 4], 0) == 2 and Rules.amount(Data.STANDARD.five, [2, 2, 2, 2, 2], 0) == 14 and Rules.blows(Data.STANDARD.two_pair, [1, 1, 2, 2, 5], 0) == [3, 3], "small numbers: Strike 2, Ruin 14, two blows 3 X2")
+	check(Rules.enemy_hp(12) == 7 and Rules.player_hp(40) == 12 and Rules.scale_move(["attack", 3]) == ["attack", 1] and Rules.scale_move(["freeze", 2]) == ["freeze", 2], "  a rat's 12 health 7, yours 12, its bite 1 (a freeze count as it is)")
+	Rules.small = false
 	Rules.fixed = false
 	check(Rules.blows(Data.STANDARD.two_pair, [6, 6, 1, 1, 3], 0) == [10, 10] and Rules.amount(Data.STANDARD.two_pair, [6, 6, 1, 1, 3], 0) == 20, "two blows: 6 6 1 1 added, halved, +3 each: 10 and 10")
 	check(laid.any(func(e): return e.id == "odd_strike" and e.side == "bottom"), "  a special one: a new row along the bottom")
