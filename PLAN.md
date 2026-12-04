@@ -445,6 +445,37 @@ heavy dice on velvet")
   --small (with fixed amounts), --big. The tests no longer write the
   settings file.
 
+## SYMBOL DICE - a mode to playtest (DRAFT, not agreed, nothing built)
+
+Martin (2026-12-03): fights end too fast, block never needed. Idea: dice
+that always give a basic attack or defence, patterns for the specials.
+
+- A MODE (an option, off by default): the current game stays as it is.
+  Small numbers kept.
+- THE DICE: 2 ORANGE (attack), 2 BLUE (defence), 1 GREEN (role to decide);
+  the talisman's d20 stays as it is. Faces show their NUMBER as a numeral
+  (1-6, no pips) and a background SYMBOL count: orange swords, blue shields.
+- SYMBOLS per face (two to try):
+  A: 1->0, 2->1, 3->1, 4->1, 5->1, 6->2   (one blank, four 1s, one 2)
+  B: 1->0, 2->0, 3->1, 4->1, 5->1, 6->2   (two blanks)
+  High numbers carry more symbols, so spending them on a pattern costs you
+  their swords / shields - the trade-off.
+- A TURN: roll everything; ONE REROLL to start (keep any dice); upgrades,
+  charms or enchantments can add more. Use patterns (each spends its dice).
+  END TURN: every die you didn't spend gives its symbols - swords hit
+  (1 each), shields block (1 each). Each die counts once.
+- THE SCORECARD: the patterns are SLOTS (pair, 2 in a row, 3 same, ...
+  harder further down). Abilities are cards laid on slots; the harder the
+  slot, the more the ability does there. Start with a few, find more
+  (stun, cleave, trample, pierce, heals...), move them between slots.
+- ENCHANTMENTS (Slay the Spire's powers, Martin's name): lasting effects -
+  some abilities, once made, ENCHANT you for the rest of the fight.
+- LATER: weapons and shields change the dice's faces (more swords on
+  orange, more shields on blue) instead of rows.
+- STEPS: 1 the dice + symbols + one reroll + END TURN resolving (current
+  rows kept, small numbers); 2 rows as ability slots, a starting set,
+  tiers; 3 enchantments; 4 gear changes faces.
+
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing
   it right now").
