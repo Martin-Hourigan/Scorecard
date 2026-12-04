@@ -385,8 +385,8 @@ func tap(p: Vector2) -> void:
 				game.tip = "charm:" + ch
 				return
 			var d = game.table.die_at(p)
-			if d != null and game.symbol_mode and (game.selected == "one" or game.rolls_left <= 0) and game.use_die(game.table.dice.find(d)):
-				return  # BASIC: a die used on its own
+			if d != null and game.symbol_mode and game.selected != "" and game.pick_die(game.table.dice.find(d)):
+				return  # symbol dice: a die tapped for the row picked
 			if d != null:
 				game.toggle_keep(d)
 			elif game.L.cup.grow(4).has_point(p):
@@ -516,7 +516,7 @@ func _draw_card() -> void:
 		if e.item != "" and not e.used:  # changed by something you hold: its colour
 			name_col = _ink_of(e.item)
 		_text(Vector2(rc.position.x + 2, y + 2), e.def.name, name_col)
-		var use: Array = game.box_dice(e) if rolled else []
+		var use: Array = game.box_dice(e) if rolled and not game.symbol_mode else []  # (symbol dice: you tap them)
 		if use.is_empty():
 			_text(Vector2(rc.position.x + 2, y + 8), Data.need_text(e.def.need), Pal.PENCIL)
 		else:  # the dice it would use, small; more than fit: "+n" for the rest
@@ -2022,6 +2022,8 @@ func will_hit() -> Array:
 	var e: Dictionary = game._entry(game.selected)
 	if e.is_empty() or game.box_effect(e) != "damage":
 		return []
+	if game.symbol_mode and not game.aiming():  # its dice still to tap
+		return []
 	return game.reachable_enemies()  # any of them can be tapped to take it
 
 
@@ -2478,7 +2480,7 @@ func _sym_tip(e: Dictionary) -> Array:
 		out.append(["EMPTY: A CARD GOES HERE", Pal.PENCIL])
 		return out
 	if e.id == "one":
-		out.append(["TAP A DIE: ITS SWORDS HIT", Pal.PENCIL])
+		out.append(["THEN TAP A DIE: ITS SWORDS HIT", Pal.PENCIL])
 		out.append(["ITS SHIELDS BLOCK", Pal.PENCIL])
 		out.append(["ITS HEART HEALS", Pal.PENCIL])
 		return out
@@ -2488,7 +2490,7 @@ func _sym_tip(e: Dictionary) -> Array:
 			out.append([l, Pal.INK])
 		out.append(["ONCE A FIGHT", Pal.PENCIL])
 		return out
-	out.append(["THE DICE'S SYMBOLS +%d" % int(d.add), Pal.INK])
+	out.append(["TAP ITS DICE: THEIR SYMBOLS +%d" % int(d.add), Pal.INK])
 	out.append(["ORANGE: HIT  BLUE: BLOCK", Pal.PENCIL])
 	out.append(["BOTH: HIT THEN BLOCK", Pal.PENCIL])
 	var extra := _keyword_of(d)

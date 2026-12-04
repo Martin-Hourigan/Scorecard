@@ -462,6 +462,11 @@ heavy dice on velvet")
   target. All orange (or with green / the d20): a hit; all blue: block;
   orange AND blue: a hit the first time in a fight, then block, and so on.
   Hearts heal 1 each.
+- PICKING DICE (Martin): tap a row, then tap the dice it uses one by one
+  (BASIC one, a pair two, ...); they hop up; once there are enough - block /
+  heal / enchant happen at once, a hit waits for an enemy tap. Dice that
+  don't make the pattern drop back. The row tapped again lets go. A die
+  tapped with no row picked: kept / let go (as before), never used.
 - Starting slots: BASIC, STRIKE (pair), GUARD (2 in a row), HEAVY BLOW (3
   same, STUN); the rest EMPTY - overlay cards fill them.
 - The d20: a 19 / 20 - SMITE (hit 5 / 6) or PRAYER (heal 3 / 4), then it's

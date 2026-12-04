@@ -1083,6 +1083,31 @@ func _symbol_dice() -> void:
 	check(g.enemies[0].hp == 24, "  ...on the one picked", str(g.enemies[0].hp))
 	o = g.sym_outcome(g._entry("pair"))
 	check(o.type == "block" and o.amount == 4, "  a pair of blue 4s: their 2 shields +2: block 4", str(o))
+	# by hand: the row, then its dice, then (a hit) the enemy
+	g.end_turn()
+	await frames(2)
+	g.hp = g.max_hp
+	g.fixed_d6 = [6, 6, 4, 4, 1]
+	g.roll()
+	for e in g.enemies:
+		if e != null:
+			e.hp = 30
+	g.tap_box("pair", true)
+	check(g.selected == "pair" and g.picks.is_empty(), "  by hand: the pair row picked, its dice to tap")
+	g.pick_die(0)
+	g.pick_die(3)
+	check(g.picks.is_empty(), "  an orange 6 and a blue 4: not a pair - they drop back")
+	g.pick_die(0)
+	g.pick_die(1)
+	check(g.aiming() and g.enemies[2].hp == 30, "  two orange 6s tapped: a hit, waiting for an enemy")
+	check(g.strike(2) and g.enemies[2].hp == 24, "  ...the enemy tapped: 6", str(g.enemies[2].hp))
+	var blk: int = g.block
+	g.tap_box("pair", true)
+	g.pick_die(2)
+	g.pick_die(3)
+	check(g.block == blk + 4, "  two blue 4s tapped: block 4 at once", str(g.block))
+	g.tap_box("one", true)
+	check(not g.pick_die(4), "  BASIC with only a blank die left: nothing to take")
 	# BASIC: a die on its own
 	g.end_turn()
 	await frames(2)

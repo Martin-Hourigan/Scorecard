@@ -41,6 +41,7 @@ var rotation := "auto"  # the ROTATION setting
 var small_numbers := true  # the SMALL NUMBERS setting (Rules.small)
 var symbol_mode := true  # the SYMBOL DICE setting: orange / blue / green dice, symbols, slots (Data.SYM_*)
 var enchants := {}  # symbol dice: enchantments on this fight (id -> how many)
+var picks: Array = []  # symbol dice: the dice tapped for the row picked (indices)
 var mixed_flip := false  # symbol dice: orange and blue together - false: next is a hit, true: block
 var fixed_amounts := true  # the FIXED AMOUNTS setting (Rules.fixed): a pattern does the same whatever numbers make it
 var auto_card := true  # the AUTO CARD setting: upright, the scorecard tucks away for a throw, up again once the dice line up
@@ -528,6 +529,7 @@ func _new_turn() -> void:
 	spent.clear()
 	selected = ""
 	table.highlight([])
+	picks = []
 	block = enchants.get("iron", 0)  # iron skin: some block each turn
 	_gamble_done = false
 	table.release_all()
@@ -825,13 +827,19 @@ func _sym_total(s: Dictionary) -> int:
 
 ## What a symbol slot does with the dice there now: {type (damage, block,
 ## enchant), amount, dice, hearts, mixed}, or {} if its pattern isn't there.
-func sym_outcome(e: Dictionary) -> Dictionary:
+func sym_outcome(e: Dictionary, with_dice: Array = []) -> Dictionary:
 	var d: Dictionary = e.def
 	if d.get("empty", false) or e.get("sealed", false) or (d.has("enchant") and e.used) or e.id == "one":
 		return {}
-	if Rules.base(d.need, dice_values(), d20()) < 0:
-		return {}
-	var idx := _dice_for(Rules.used(d.need, dice_values(), d20()), d.need)
+	var idx: Array = with_dice
+	if with_dice.is_empty():  # the dice it'd take by itself
+		if Rules.base(d.need, dice_values(), d20()) < 0:
+			return {}
+		idx = _dice_for(Rules.used(d.need, dice_values(), d20()), d.need)
+	else:  # the dice tapped for it: they must make its pattern, all of them
+		var vals: Array = with_dice.map(func(i): return _value(i))
+		if Rules.base(d.need, vals, 0) < 0 or Rules.used(d.need, vals, 0).size() != with_dice.size():
+			return {}
 	if idx.is_empty():
 		return {}
 	if d.has("enchant"):
@@ -868,13 +876,14 @@ func box_effect(entry: Dictionary) -> String:
 	if entry.is_empty():
 		return ""
 	if symbol_mode and entry.def.effect == "symbol":
-		var o := sym_outcome(entry)
+		var o := sym_outcome(entry, picks if entry.id == selected and picks.size() >= dice_needed(entry) else [])
 		return o.type if not o.is_empty() else "damage"
 	return entry.def.effect
 
 
 func _use_symbol(e: Dictionary, at: int) -> void:
-	var o := sym_outcome(e)
+	var o := sym_outcome(e, picks if e.id == selected else [])
+	picks = []
 	if o.is_empty():
 		return
 	selected = ""
@@ -982,6 +991,11 @@ func tap_box(id: String, by_hand := false) -> void:
 	var entry := _entry(id)
 	if entry.is_empty() or entry.used or preview(entry) < 0:
 		return
+	if symbol_mode and by_hand:  # symbol dice: pick the row, then tap its dice (tapped again: let go)
+		picks = []
+		table.highlight([])
+		selected = "" if selected == id else id
+		return
 	if selected != id:
 		selected = id
 		table.highlight(box_dice(entry))  # the dice it would use hop up
@@ -1005,8 +1019,68 @@ func strike(i: int) -> bool:
 	var entry := _entry(selected)
 	if entry.is_empty() or box_effect(entry) != "damage" or preview(entry) < 0:
 		return false
+	if symbol_mode and not aiming():  # its dice not all tapped yet
+		return false
 	target = i
 	use_box(selected, i)
+	return true
+
+
+## How many dice a row takes (symbol dice: tapped one by one).
+func dice_needed(entry: Dictionary) -> int:
+	var need: String = entry.def.need
+	if need.begins_with("set:"):
+		return need.substr(4).split(",").size()
+	return int(Rules.PATTERN_DICE.get(need, 1))
+
+
+## Symbol dice: the row picked has all its dice tapped and is an attack -
+## waiting for an enemy to be tapped.
+func aiming() -> bool:
+	if not symbol_mode or selected == "" or picks.is_empty():
+		return false
+	var entry := _entry(selected)
+	return picks.size() >= dice_needed(entry) and box_effect(entry) == "damage"
+
+
+## Symbol dice: a die tapped with a row picked - BASIC uses it there and then;
+## else it's added to (or taken from) the row's dice, and once there are
+## enough: block / heal / enchant at once, a hit waits for an enemy tap. Dice
+## that don't make the row's pattern drop back. False if it wasn't taken.
+func pick_die(i: int) -> bool:
+	if not symbol_mode or selected == "" or mode != "fight" or busy or not rolled or table.state != "idle" or pending_blow > 0:
+		return false
+	if not i in free_dice():
+		return false
+	if selected == "one":
+		return use_die(i)
+	var entry := _entry(selected)
+	if entry.is_empty():
+		return false
+	if i in picks:
+		picks.erase(i)
+	elif picks.size() < dice_needed(entry):
+		picks.append(i)
+	else:
+		return false
+	table.highlight(picks)
+	if picks.size() < dice_needed(entry):
+		return true
+	var o := sym_outcome(entry, picks) if entry.def.effect == "symbol" else {}
+	if entry.def.has("d20"):
+		if table.dice[picks[0]].sides != 20 or d20() < 19:
+			picks = []
+			table.highlight([])
+			return true
+		if entry.def.effect == "heal":
+			use_box(selected)
+		return true  # the hit: tap who
+	if o.is_empty():  # not its pattern: they drop back
+		picks = []
+		table.highlight([])
+		return true
+	if o.type != "damage":
+		use_box(selected)
 	return true
 
 
@@ -1049,6 +1123,7 @@ func use_box(id: String, at := -1) -> void:
 		_use_symbol(e, at)
 		return
 	if symbol_mode and e.def.has("d20"):
+		picks = []
 		_use_d20(e, at)
 		return
 	var used: Array = Rules.used(e.def.need, dice_values(), d20())
