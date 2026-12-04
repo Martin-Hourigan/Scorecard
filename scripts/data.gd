@@ -51,6 +51,7 @@ const KEYWORDS := [
 	["PIERCE", "HITS THE TARGET AND THE ONE BEHIND"],
 	["SPLIT", "TWO BLOWS: TAP A TARGET FOR EACH"],
 	["STUN", "WHO IT HITS SKIPS ITS NEXT TURN"],
+	["ENCHANT", "ONCE A FIGHT: THEN ON TILL IT ENDS"],
 	["TRAMPLE", "WHAT'S LEFT OVER HITS THE NEXT ONE"],
 	["STAPLE", "NEVER CROSSED OUT"],
 	["BLOCK", "SOAKS UP HITS TILL YOUR NEXT TURN"],
@@ -87,6 +88,7 @@ static func need_text(need: String) -> String:
 
 
 const NEED_TEXT := {
+	"one": "ONE DIE",
 	"pair": "PAIR", "two_pair": "TWO PAIRS", "three": "3 SAME", "four": "4 SAME", "five": "5 SAME",
 	"full": "FULL HOUSE", "run2": "2 IN A ROW", "run3": "3 IN A ROW", "small": "4 IN A ROW", "large": "5 IN A ROW",
 	"low": "1S 2S 3S", "high": "4S AND UP", "any": "ANYTHING",
@@ -128,6 +130,10 @@ const GEAR := {
 		"small": {"name": "Volley", "effect": "damage", "add": 20, "target": "front"}}},
 	"talisman": {"name": "Talisman", "slot": "accessory", "color": Color(0.93, 0.72, 0.36), "add_die": 20, "adds": ["smite", "prayer"]},
 	"coin": {"name": "Lucky coin", "slot": "accessory", "color": Color(0.9, 0.8, 0.4), "rolls": 1},
+	# symbol dice: the dice themselves, upgraded at rest stops and in the shop
+	"orange_dice": {"name": "Weapon dice", "slot": "dice", "color": Color(0.92, 0.55, 0.2), "lines": ["2 ORANGE DICE: SWORDS"]},
+	"blue_dice": {"name": "Shield dice", "slot": "dice", "color": Color(0.35, 0.55, 0.85), "lines": ["2 BLUE DICE: SHIELDS"]},
+	"green_die": {"name": "Chance die", "slot": "dice", "color": Color(0.45, 0.75, 0.4), "lines": ["A GREEN DIE: A HEART", "A SWORD A SHIELD"]},
 	"herbs": {"name": "Herb pouch", "slot": "accessory", "color": Color(0.5, 0.75, 0.45), "heal_high": 2,
 		"lines": ["5S AND UP USED:", "HEAL {2} EACH"]},
 }
@@ -170,6 +176,15 @@ const PLUS := {
 	"coin": [
 		{"rolls": 2},
 		{"adds": ["fortune"]}],  # a new row: 1 6
+	"orange_dice": [
+		{"faces": {"2": 1}, "lines": ["2 ORANGE DICE: SWORDS", "THEIR 2S: A SWORD"]},
+		{"faces": {"2": 1}, "more": 1, "lines": ["3 ORANGE DICE: SWORDS", "THEIR 2S: A SWORD"]}],
+	"blue_dice": [
+		{"faces": {"2": 1}, "lines": ["2 BLUE DICE: SHIELDS", "THEIR 2S: A SHIELD"]},
+		{"faces": {"2": 1}, "more": 1, "lines": ["3 BLUE DICE: SHIELDS", "THEIR 2S: A SHIELD"]}],
+	"green_die": [
+		{"wild": {"3": "heart"}, "lines": ["A GREEN DIE: 2 HEARTS", "A SWORD A SHIELD"]},
+		{"wild": {"3": "heart", "2": "sword"}, "lines": ["A GREEN DIE: 2 HEARTS", "2 SWORDS A SHIELD"]}],
 	"herbs": [
 		{"heal_high": 3, "lines": ["5S AND UP USED:", "HEAL {3} EACH"]},
 		{"heal_high": 4, "lines": ["5S AND UP USED:", "HEAL {4} EACH"]}],
@@ -209,6 +224,9 @@ const OVERLAYS := {
 	"leeching": {"name": "Leeching", "row": "two_pair", "also": {"heal": 3}, "color": Color(0.5, 0.75, 0.45)},
 	"weighted": {"name": "Weighted", "row": "three", "add": 6, "color": Color(0.6, 0.6, 0.62)},
 	"dazing": {"name": "Dazing", "row": "two_pair", "stun": true, "color": Color(0.82, 0.6, 0.3)},
+	# enchantments (symbol dice only): made once, on for the rest of the fight
+	"ench_whet": {"name": "Whetstone", "row": "four", "enchant": "whet", "symbol": true, "color": Color(0.6, 0.62, 0.66)},
+	"ench_iron": {"name": "Iron skin", "row": "run3", "enchant": "iron", "symbol": true, "color": Color(0.5, 0.52, 0.6)},
 	"crushing": {"name": "Crushing", "row": "four", "mult": 1.0, "color": Color(0.7, 0.4, 0.35)},
 	"guarded": {"name": "Guarded", "row": "four", "also": {"block": 8}, "color": Color(0.45, 0.55, 0.75)},
 	"final": {"name": "Final", "row": "five", "add": 25, "color": Color(0.8, 0.3, 0.3)},
@@ -254,6 +272,31 @@ const EVENTS := {
 	"spring": {"title": "A COLD SPRING", "choices": [
 		{"text": "DRINK: +{5} MOST HEALTH", "do": [["max_hp", 5]]},
 		{"text": "WALK ON", "do": []}]},
+}
+
+## SYMBOL DICE (a mode). Dice: 2 orange (the weapon's: swords), 2 blue (the
+## shield's: shields), 1 green (a chance die), and the talisman's d20. Faces
+## show a number 1-6 and symbols: SYM_FACES on orange and blue (layout B), the
+## green WILD_FACES. Two throws a turn (one reroll). The scorecard's rows are
+## slots, none crossed out: one die (BASIC - its own symbols), then the
+## patterns - a pattern adds up its dice's symbols plus the slot's bonus; all
+## orange (or orange and green): a hit; all blue: block; orange AND blue:
+## a hit the first time in a fight, block the next, and so on. Hearts heal 1.
+## A d20 on 19 or 20: a big hit or a big heal (you pick), then it's spent for
+## the fight. Enchantments: once a fight, then they stay on.
+const SYM_COLORS := {"atk": Color(0.92, 0.55, 0.2), "def": Color(0.35, 0.55, 0.85), "wild": Color(0.45, 0.75, 0.4)}
+const SYM_FACES := [0, 0, 1, 1, 1, 2]
+const WILD_FACES := ["", "", "", "shield", "sword", "heart"]
+const SYM_ROLLS := 2
+const SYM_ROWS := ["one", "pair", "run2", "two_pair", "three", "run3", "four", "small", "full", "large", "five"]
+const SYM_LEFT := ["one", "pair", "two_pair", "three", "four", "five"]
+const SYM_BONUS := {"one": 0, "pair": 2, "run2": 1, "two_pair": 3, "three": 3, "run3": 2, "four": 5, "small": 4, "full": 5, "large": 6, "five": 8}
+const SYM_START := {"one": {"name": "Basic"}, "pair": {"name": "Strike"}, "run2": {"name": "Guard"}, "three": {"name": "Heavy blow", "stun": true}}
+const SYM_D20 := {19: [5, 3], 20: [6, 4]}  # a d20 on 19 / 20: [hit, heal]
+## Enchantments: once made, on for the rest of the fight.
+const ENCHANTS := {
+	"whet": {"name": "Whetstone", "lines": ["YOUR HITS +1"]},
+	"iron": {"name": "Iron skin", "lines": ["+1 BLOCK EACH TURN"]},
 }
 
 ## The map: FLOORS rows of places, then the boss. PATHS paths climb from the

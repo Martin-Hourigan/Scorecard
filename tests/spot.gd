@@ -31,6 +31,7 @@ func _run() -> void:
 	g.fixed_amounts = false
 	Rules.small = false  # ...in big numbers (small numbers tested on their own)
 	g.small_numbers = false
+	g.symbol_mode = false  # ...with the classic dice (symbol dice tested on their own)
 	if g.all_in_view:  # the tests start in the LOOK UP view, whatever was saved
 		g.all_in_view = false
 		g.set_layout(g.L.upright)
@@ -44,6 +45,7 @@ func _run() -> void:
 	await _enemies()
 	await _moves()
 	await _acts()
+	await _symbol_dice()
 	await _tips()
 	await _options()
 	await _events_and_map()
@@ -1055,6 +1057,76 @@ func _tips() -> void:
 	check(words.any(func(w): return w.ends_with("CLEAVE")), "  the front row: CLEAVE", str(words))
 	g.hud._input(_touch(Vector2(2, 2), true))
 	check(g.tip == "", "  the next tap clears it")
+
+
+## SYMBOL DICE: orange / blue / green dice with symbols, slots, the d20.
+func _symbol_dice() -> void:
+	g.symbol_mode = true
+	g.new_run()
+	g._start_fight([["rat", 0], ["rat", 2]])
+	await frames(2)
+	var kinds: Array = g.table.dice.map(func(d): return d.get_meta("sym", {}).get("kind", "d%d" % d.sides))
+	check(kinds == ["atk", "atk", "def", "def", "wild", "d20"], "symbol dice: 2 orange, 2 blue, 1 green, the d20", str(kinds))
+	check(g.rolls_left == 2 and g.card[0].id == "one" and not g.can_refresh(), "  two throws a turn; BASIC (one die) first; no refresh")
+	# orange 6 (2 swords) and orange 6: a pair, a hit of 2 + 2 + 2
+	g.fixed_d6 = [6, 6, 4, 4, 1]
+	g.fixed_d20 = 7
+	g.roll()
+	var o: Dictionary = g.sym_outcome(g._entry("pair"))
+	check(o.type == "damage" and o.amount == 6, "  a pair of orange 6s: their 4 swords +2: a hit of 6", str(o))
+	for e in g.enemies:
+		if e != null:
+			e.hp = 30
+	g.pick_target(0)
+	g.tap_box("pair")
+	g.tap_box("pair")
+	check(g.enemies[0].hp == 24, "  ...on the one picked", str(g.enemies[0].hp))
+	o = g.sym_outcome(g._entry("pair"))
+	check(o.type == "block" and o.amount == 4, "  a pair of blue 4s: their 2 shields +2: block 4", str(o))
+	# BASIC: a die on its own
+	g.end_turn()
+	await frames(2)
+	g.fixed_d6 = [6, 3, 5, 1, 6]
+	g.roll()
+	check(g.use_die(1) and g.pending_blow == 1, "  BASIC: an orange 3 (a sword) - a hit of 1, tap who")
+	g.land_blow(2)
+	var b0: int = g.block
+	check(g.use_die(2) and g.block == b0 + 1, "  ...a blue 5 (a shield): block 1")
+	check(not g.use_die(3), "  ...a blue 1 (nothing on it): can't")
+	# orange and blue together: a hit, then block
+	g.end_turn()
+	await frames(2)
+	g.hp = g.max_hp
+	g.mixed_flip = false
+	g.fixed_d6 = [5, 1, 5, 2, 3]
+	g.roll()
+	check(g.sym_outcome(g._entry("pair")).type == "damage", "  orange 5 and blue 5: a hit the first time...")
+	g.mixed_flip = true
+	check(g.sym_outcome(g._entry("pair")).type == "block", "  ...block the next")
+	# the d20 on 20: a big hit or heal, then spent for the fight
+	g.fixed_d20 = 20
+	g.table.dice[5].set_meta("fixed", 20)
+	g.selected = ""
+	g.tap_box("prayer")
+	g.hp = 1
+	g.tap_box("prayer")
+	var d20_die = g.table.dice[5]
+	check(g.hp == 1 + Data.SYM_D20[20][1] and g.table.retired.has(d20_die) and not d20_die in g.table.rollable(), "  the d20 on 20: PRAYER heals 4, then it's spent for the fight", str(g.hp))
+	# an enchantment: once a fight, then on
+	g.overlays = {"run3": "ench_iron"}
+	g._start_fight([["rat", 1]])
+	await frames(2)
+	g.fixed_d6 = [3, 4, 5, 1, 2]
+	g.roll()
+	g.tap_box("run3")
+	g.tap_box("run3")
+	check(g.enchants.get("iron", 0) == 1 and g._entry("run3").used, "  IRON SKIN made: on for the fight, the slot spent")
+	g.end_turn()
+	await frames(2)
+	check(g.block >= 1, "  ...a block at each turn's start", "%d %s %s %s" % [g.block, g.rolled, g.busy, g.enchants])
+	g.overlays = {}
+	g.symbol_mode = false
+	g.mode = "map"
 
 
 func _acts() -> void:

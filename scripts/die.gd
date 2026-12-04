@@ -65,8 +65,11 @@ var body_material: StandardMaterial3D
 
 
 ## p_body: the die's colour (an item's), or none for the usual one.
-func setup(p_sides: int, p_body := Color(0, 0, 0, 0)) -> void:
+## p_sym (symbol dice): {kind: atk / def / wild, faces: per number 1-6, a
+## count of swords / shields - or, wild, "", "sword", "shield", "heart"}.
+func setup(p_sides: int, p_body := Color(0, 0, 0, 0), p_sym := {}) -> void:
 	sides = p_sides
+	set_meta("sym", p_sym)
 	var poly := Polyhedra.build(sides)
 	verts = poly.verts
 	faces = poly.faces
@@ -141,6 +144,8 @@ func setup(p_sides: int, p_body := Color(0, 0, 0, 0)) -> void:
 			if sides >= 8 and (label == "6" or label == "9"):
 				label += "."
 			_add_cut(label, c, Basis(x, y, n), inr3 * NUMBER_SCALE[sides])
+		elif not p_sym.is_empty() and sides == 6:  # symbol dice: the number, its symbols behind
+			_paint_sym_face(img, origin + mid, face_values[fi], p_sym, body)
 		elif sides == 6 or (sides == 2 and face_values[fi] > 0):  # pips (the coin's 1 and 2 too)
 			_paint_pips(img, origin + mid, face_values[fi], face_r / FACE_R)
 		elif face_values[fi] > 0:  # (a coin's rim: nothing)
@@ -586,6 +591,43 @@ static func _area(pts: PackedVector2Array) -> float:
 	for i in pts.size():
 		a += pts[i].cross(pts[(i + 1) % pts.size()])
 	return a * 0.5
+
+
+const SYM_SIGNS := {
+	"sword": [".....##", "....###", "...###.", "#.###..", ".###...", ".##....", "#..#..."],
+	"shield": ["#######", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
+	"heart": [".##.##.", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
+}
+
+
+## A symbol die's face: its symbols behind in a darker shade (one big, two
+## small, or none - a dark ring), the number on top.
+func _paint_sym_face(img: Image, c: Vector2, value: int, sym: Dictionary, body: Color) -> void:
+	var shade := body.darkened(0.32)
+	var face = sym.faces[value - 1]
+	var sign := "sword" if sym.kind == "atk" else ("shield" if sym.kind == "def" else str(face))
+	var count: int = int(face) if sym.kind != "wild" else (1 if str(face) != "" else 0)
+	if count == 0:
+		for y in range(-7, 8):
+			for x in range(-7, 8):
+				var r := Vector2(x + 0.5, y + 0.5).length()
+				if r <= 7.0 and r >= 5.5:
+					img.set_pixel(int(c.x) + x, int(c.y) + y, shade)
+	elif count == 1:
+		_paint_sign(img, c - Vector2(7, 7), SYM_SIGNS[sign], 2, shade)
+	else:
+		_paint_sign(img, c + Vector2(-8, -8), SYM_SIGNS[sign], 1, shade)
+		_paint_sign(img, c + Vector2(1, 1), SYM_SIGNS[sign], 1, shade)
+	PixelTex.draw_text(img, str(value), c, 2, Vector2.UP, ink)
+
+
+func _paint_sign(img: Image, at: Vector2, rows: Array, s: int, col: Color) -> void:
+	for y in rows.size():
+		for x in rows[y].length():
+			if rows[y][x] == "#":
+				for dy in s:
+					for dx in s:
+						img.set_pixel(int(at.x) + x * s + dx, int(at.y) + y * s + dy, col)
 
 
 ## Speckled body colour, no edge rim: faces are told apart by lighting alone.

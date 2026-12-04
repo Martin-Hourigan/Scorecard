@@ -26,6 +26,7 @@ var dice: Array = []  # Die nodes, d6s first then the d20
 var kept := {}  # die -> true while kept on the shelf
 var spent := {}  # die -> true once used this turn (on the shelf, dimmed)
 var lifted := {}  # die -> true: the box picked on the card would use it (it hops up, tinted)
+var retired := {}  # die -> true: spent for the whole fight (a symbol mode d20 once used)
 var frozen := {}  # die -> true: stuck on 1 this turn (on the shelf, icy)
 var state := "idle"  # idle, rolling, lining
 var _still := 0.0
@@ -190,11 +191,12 @@ func set_dice(spec: Array) -> void:
 	dice.clear()
 	kept.clear()
 	spent.clear()
+	retired.clear()
 	state = "idle"
 	order.clear()
 	for i in spec.size():
 		var d := Die.new()
-		d.setup(spec[i][0], spec[i][1] if spec[i][1] != null else Color(0, 0, 0, 0))
+		d.setup(spec[i][0], spec[i][1] if spec[i][1] != null else Color(0, 0, 0, 0), spec[i][2] if spec[i].size() > 2 else {})
 		order.append(i)
 		d.contact_monitor = true  # to hear it hit things
 		d.max_contacts_reported = 4
@@ -216,7 +218,7 @@ const ROW_STEP := 30.0 * Polyhedra.SIZE + GAP  # screen px from one row of dice 
 
 
 func _on_shelf(d) -> bool:
-	return kept.has(d) or spent.has(d) or frozen.has(d)
+	return kept.has(d) or spent.has(d) or frozen.has(d) or retired.has(d)
 
 
 ## The dice (indices) split into rows that fit across `room` px.
@@ -342,7 +344,7 @@ func spend(indices: Array) -> void:
 func release_all() -> void:
 	kept.clear()
 	for d in spent:
-		if is_instance_valid(d):
+		if is_instance_valid(d) and not retired.has(d):
 			d.set_dim(false)
 	spent.clear()
 	order.clear()
@@ -366,7 +368,15 @@ func final_line_up(animate := true) -> void:
 
 ## The dice a throw takes: not kept on the shelf, not spent this turn.
 func rollable() -> Array:
-	return dice.filter(func(d): return not kept.has(d) and not spent.has(d) and not frozen.has(d))
+	return dice.filter(func(d): return not kept.has(d) and not spent.has(d) and not frozen.has(d) and not retired.has(d))
+
+
+## A die spent for the rest of the fight: on the shelf, dimmed, not thrown.
+func retire(d) -> void:
+	retired[d] = true
+	kept.erase(d)
+	d.set_dim(true)
+	line_up(0.2)
 
 
 ## Dice stuck on 1 for the turn (the ones before them let go): turned to

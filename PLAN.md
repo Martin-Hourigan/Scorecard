@@ -445,33 +445,36 @@ heavy dice on velvet")
   --small (with fixed amounts), --big. The tests no longer write the
   settings file.
 
-## SYMBOL DICE - a mode to playtest (DRAFT, not agreed, nothing built)
+## SYMBOL DICE - a mode (built 2026-12-04, ON by default, off in options)
 
-Martin (2026-12-03/04): fights end too fast, block never needed.
-
-DECIDED
-- A MODE (an option): the current game stays. Small numbers kept.
-- Dice: 2 ORANGE (swords) belong to the WEAPON, 2 BLUE (shields) to the
-  SHIELD, 1 GREEN (a chance die). Faces show their number as a numeral 1-6.
-- Symbols, layout B: 1 -> 0, 2 -> 0, 3 -> 1, 4 -> 1, 5 -> 1, 6 -> 2
-  (orange swords, blue shields). Green: a heart (heal 1), a sword, a shield,
-  three blanks.
-- ONE REROLL (two throws); keep any dice. More from upgrades / charms /
-  enchantments.
-- The rows aren't crossed out - no refresh, no fresh card; abilities can be
-  used every turn (the dice are the limit).
-- The d20 stays. A 19 or 20: you pick ONE - a big heal or a big hit; once
-  used, the d20 is spent for the fight (not thrown again).
-- ENCHANTMENTS (Slay the Spire's powers): used once a fight; once used it
-  stays on for the rest of the fight (another of the same kind: again).
-- A die's symbols go as one: a 2-sword die hits one enemy for 2; two dice
-  can hit the same enemy or two (never one die split).
-- A PAIR (ability) adds its two dice's symbols plus a bonus, all on one
-  enemy (2 swords + 2 swords: 5 or 6 on one, not 2 and 2).
-- Martin: hits at the end of the turn feel clunky - a BASIC ATTACK row (one
-  die) at the top instead.
-
-OPEN - see the questions in the conversation (2026-12-04).
+- Dice: 2 ORANGE (swords, the weapon's), 2 BLUE (shields, the shield's), 1
+  GREEN (6 heart, 5 sword, 4 shield, 1-3 blank), the talisman's d20. Faces:
+  the number as a numeral, the symbols behind it darker (one big, two small,
+  none - a dark ring). Orange / blue symbols, layout B: 1, 2 none; 3-5 one;
+  6 two.
+- TWO THROWS a turn (one reroll), keep any. Small numbers on.
+- The card's rows are SLOTS, none crossed out, no refresh: BASIC (one die)
+  first - tap the row then a die (or, rolls used up, just tap a die): its
+  swords hit (tap who), its shields block, its heart heals; blank faces
+  can't. Then the patterns: a pattern adds up its dice's symbols + the
+  slot's bonus (pair 2, 2 in a row 1, two pairs 3, 3 same 3, 3 in a row 2,
+  4 same 5, 4 in a row 4, full house 5, 5 in a row 6, 5 same 8) on ONE
+  target. All orange (or with green / the d20): a hit; all blue: block;
+  orange AND blue: a hit the first time in a fight, then block, and so on.
+  Hearts heal 1 each.
+- Starting slots: BASIC, STRIKE (pair), GUARD (2 in a row), HEAVY BLOW (3
+  same, STUN); the rest EMPTY - overlay cards fill them.
+- The d20: a 19 / 20 - SMITE (hit 5 / 6) or PRAYER (heal 3 / 4), then it's
+  spent for the fight (dimmed on the shelf). Low, it counts as a number.
+- ENCHANTMENTS (placeholders): WHETSTONE (on 4 same: your hits +1), IRON
+  SKIN (on 3 in a row: +1 block each turn) - overlay cards, symbol mode
+  only; made once a fight, then on till it ends.
+- Upgrades (placeholders): the dice themselves at rest stops / the shop -
+  Weapon dice + their 2s get a sword, ++ a third orange die; Shield dice the
+  same in blue; Chance die + its 3 a heart, ++ its 2 a sword. Found dice
+  join orange, blue, orange... in turn. Weapons and shields do nothing in
+  this mode yet (not offered); accessories as before.
+- MY CALLS: the bonuses, the d20 numbers, the enchantments, the upgrades.
 
 ## Open
 - Charm upgrades (Martin: "keep the idea in the pocket, but we're not doing

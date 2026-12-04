@@ -39,6 +39,9 @@ var stage  # the enemies' end of the table (3D)
 var L := {}  # the layout in use
 var rotation := "auto"  # the ROTATION setting
 var small_numbers := true  # the SMALL NUMBERS setting (Rules.small)
+var symbol_mode := true  # the SYMBOL DICE setting: orange / blue / green dice, symbols, slots (Data.SYM_*)
+var enchants := {}  # symbol dice: enchantments on this fight (id -> how many)
+var mixed_flip := false  # symbol dice: orange and blue together - false: next is a hit, true: block
 var fixed_amounts := true  # the FIXED AMOUNTS setting (Rules.fixed): a pattern does the same whatever numbers make it
 var auto_card := true  # the AUTO CARD setting: upright, the scorecard tucks away for a throw, up again once the dice line up
 var all_in_view := true  # the enemies along the top, no looking up (the only view now; LOOK UP kept for later)
@@ -210,6 +213,9 @@ func _dev_args() -> void:
 				for k in enemies.size():
 					if enemies[k] != null:
 						enemies[k] = _new_enemy(enemies[k].kind)
+			"--classic":  # SYMBOL DICE off, for this run only (before --fight etc.)
+				symbol_mode = false
+				Rules.small = small_numbers
 			"--big":  # SMALL NUMBERS off, for this run only
 				small_numbers = false
 				Rules.small = false
@@ -395,6 +401,10 @@ func upgradable() -> Array:
 	for g in all:
 		if not g in out and Rules.level(g, upgraded) < Data.PLUS.get(g, []).size():
 			out.append(g)
+	if symbol_mode:  # the dice themselves
+		for g in ["orange_dice", "blue_dice", "green_die"]:
+			if Rules.level(g, upgraded) < Data.PLUS[g].size():
+				out.append(g)
 	return out
 
 
@@ -483,16 +493,18 @@ func _start_fight(group: Array) -> void:
 	target = -1
 	_auto_target()
 	card.clear()
-	for e in Rules.card_for(gear, upgraded, overlays):
+	for e in (_symbol_card() if symbol_mode else Rules.card_for(gear, upgraded, overlays)):
 		e.used = false
 		e.wrote = 0
 		card.append(e)
+	enchants = {}
+	mixed_flip = false
 	block = 0
 	poison = 0
 	freeze_next = 0
 	steal_next = 0
 	seal_next = 0
-	table.set_dice(Rules.dice_for(gear, extra_dice, upgraded))
+	table.set_dice(_symbol_dice() if symbol_mode else Rules.dice_for(gear, extra_dice, upgraded))
 	_new_turn()
 	if charms.has("knot"):
 		block += Rules.sc(Data.CHARM_NUMBERS.knot)
@@ -509,14 +521,14 @@ func _new_enemy(kind: String) -> Dictionary:
 
 
 func _new_turn() -> void:
-	rolls_left = maxi(1, Data.PLAYER.rolls + count_of("rolls") - steal_next)
+	rolls_left = maxi(1, roll_count() - steal_next)
 	steal_next = 0
 	rolled = false
 	acted = false
 	spent.clear()
 	selected = ""
 	table.highlight([])
-	block = 0
+	block = enchants.get("iron", 0)  # iron skin: some block each turn
 	_gamble_done = false
 	table.release_all()
 	# what they did to your turn: dice stuck on 1, boxes sealed
@@ -652,7 +664,7 @@ func _on_settled() -> void:
 	if auto_card and mode == "fight":
 		sheet_to = 1.0  # the dice lined up: the scorecard up to use them
 	# the gambler's token: a 6 on the turn's first throw, a roll back
-	if charms.has("gambler") and not _gamble_done and rolls_left == Data.PLAYER.rolls + count_of("rolls") - 1:
+	if charms.has("gambler") and not _gamble_done and rolls_left == roll_count() - 1:
 		_gamble_done = true
 		if dice_values().has(6):
 			rolls_left += 1
@@ -674,7 +686,7 @@ func _value(i: int) -> int:
 func free_dice() -> Array:
 	var out := []
 	for i in table.dice.size():
-		if not i in spent:
+		if not i in spent and not table.retired.has(table.dice[i]):
 			out.append(i)
 	return out
 
@@ -697,10 +709,258 @@ func d20() -> int:
 func preview(entry: Dictionary) -> int:
 	if entry.get("sealed", false):
 		return -1
+	if symbol_mode and entry.def.effect == "symbol":
+		if entry.id == "one":  # a die with something on it, to use on its own
+			return 0 if free_dice().any(func(i): return _sym_total(die_symbols(i)) > 0) else -1
+		var o := sym_outcome(entry)
+		return o.amount if not o.is_empty() else -1
+	if symbol_mode and entry.def.has("d20"):
+		var v := d20()
+		return Data.SYM_D20[v][0 if entry.def.d20 == "hit" else 1] if v >= 19 else -1
 	var n := Rules.amount(entry.def, dice_values(), d20())
 	if n >= 0 and entry.id == "pair" and charms.has("whetstone"):
 		n += Rules.sc(Data.CHARM_NUMBERS.whetstone)
 	return n
+
+
+# ── Symbol dice (a mode) ───────────────────────────────────────────────────────
+
+## Throws a turn: two with symbol dice (one reroll), else three; more from
+## what you hold.
+func roll_count() -> int:
+	return (Data.SYM_ROLLS if symbol_mode else Data.PLAYER.rolls) + count_of("rolls")
+
+
+## The symbol mode card: a slot for each pattern (none crossed out), what's
+## laid on them, the special rows along the bottom, the d20's two.
+func _symbol_card(ov_map := {}) -> Array:
+	var ovs: Dictionary = ov_map if not ov_map.is_empty() else overlays
+	var out := []
+	for id in Data.SYM_ROWS:
+		var start: Dictionary = Data.SYM_START.get(id, {})
+		var d := {"name": start.get("name", "-"), "need": id, "effect": "symbol", "mult": 0.0, "add": Data.SYM_BONUS[id], "always": true}
+		if start.is_empty():
+			d.empty = true
+		if start.get("stun", false):
+			d.stun = true
+		var ov: String = ovs.get(id, "")
+		if ov != "" and Data.OVERLAYS.has(ov):
+			var o: Dictionary = Data.OVERLAYS[ov]
+			if d.get("empty", false):
+				d.erase("empty")
+				d.name = o.name
+			d = Rules.overlaid(d, o)
+			if o.has("enchant"):
+				d.enchant = o.enchant
+				d.name = o.name
+				d.erase("always")
+		out.append({"id": id, "def": d, "item": "", "overlay": ov, "side": "left" if id in Data.SYM_LEFT else "right", "used": false, "wrote": 0})
+	for key in ovs:  # special rows the overlay cards add
+		var o2: Dictionary = Data.OVERLAYS.get(ovs[key], {})
+		if o2.has("adds"):
+			out.append({"id": key, "def": o2.adds.duplicate(true), "item": "", "overlay": ovs[key], "side": "bottom", "used": false, "wrote": 0})
+	for slot in gear:  # the d20's rows: a big hit, a big heal
+		if gear[slot] != "" and int(Rules.item(gear[slot], upgraded).get("add_die", 0)) == 20:
+			out.append({"id": "smite", "def": {"name": "Smite", "need": "d20_top", "effect": "damage", "mult": 0.0, "add": 0, "d20": "hit", "always": true}, "item": gear[slot], "overlay": "", "side": "bottom", "used": false, "wrote": 0})
+			out.append({"id": "prayer", "def": {"name": "Prayer", "need": "d20_top", "effect": "heal", "mult": 0.0, "add": 0, "d20": "heal", "always": true}, "item": gear[slot], "overlay": "", "side": "bottom", "used": false, "wrote": 0})
+			break
+	return out
+
+
+func _faces_with(base: Array, changes: Dictionary) -> Array:
+	var f := base.duplicate()
+	for k in changes:
+		f[int(k) - 1] = changes[k]
+	return f
+
+
+## The symbol mode dice: the weapon's orange, the shield's blue (found dice
+## join them in turn), the green chance die, then the talisman's d20.
+func _symbol_dice() -> Array:
+	var od := Rules.item("orange_dice", upgraded)
+	var bd := Rules.item("blue_dice", upgraded)
+	var gd := Rules.item("green_die", upgraded)
+	var n_o := 2 + int(od.get("more", 0))
+	var n_b := 2 + int(bd.get("more", 0))
+	for k in extra_dice.size():
+		if k % 2 == 0:
+			n_o += 1
+		else:
+			n_b += 1
+	var out := []
+	for k in n_o:
+		out.append([6, Data.SYM_COLORS.atk, {"kind": "atk", "faces": _faces_with(Data.SYM_FACES, od.get("faces", {}))}])
+	for k in n_b:
+		out.append([6, Data.SYM_COLORS.def, {"kind": "def", "faces": _faces_with(Data.SYM_FACES, bd.get("faces", {}))}])
+	out.append([6, Data.SYM_COLORS.wild, {"kind": "wild", "faces": _faces_with(Data.WILD_FACES, gd.get("wild", {}))}])
+	for slot in gear:
+		if gear[slot] != "":
+			var it := Rules.item(gear[slot], upgraded)
+			if it.has("add_die"):
+				out.append([int(it.add_die), it.color])
+	return out
+
+
+## Die i's symbols, as it lies: {sword, shield, heart}.
+func die_symbols(i: int) -> Dictionary:
+	var out := {"sword": 0, "shield": 0, "heart": 0}
+	var sym: Dictionary = table.dice[i].get_meta("sym", {})
+	if sym.is_empty():
+		return out
+	var face = sym.faces[clampi(_value(i), 1, 6) - 1]
+	match sym.kind:
+		"atk":
+			out.sword = int(face)
+		"def":
+			out.shield = int(face)
+		"wild":
+			if str(face) != "":
+				out[str(face)] = 1
+	return out
+
+
+func _sym_total(s: Dictionary) -> int:
+	return s.sword + s.shield + s.heart
+
+
+## What a symbol slot does with the dice there now: {type (damage, block,
+## enchant), amount, dice, hearts, mixed}, or {} if its pattern isn't there.
+func sym_outcome(e: Dictionary) -> Dictionary:
+	var d: Dictionary = e.def
+	if d.get("empty", false) or e.get("sealed", false) or (d.has("enchant") and e.used) or e.id == "one":
+		return {}
+	if Rules.base(d.need, dice_values(), d20()) < 0:
+		return {}
+	var idx := _dice_for(Rules.used(d.need, dice_values(), d20()), d.need)
+	if idx.is_empty():
+		return {}
+	if d.has("enchant"):
+		return {"type": "enchant", "amount": 0, "dice": idx, "hearts": 0, "mixed": false}
+	var sw := 0
+	var sh := 0
+	var he := 0
+	var a := 0
+	var b := 0
+	for i in idx:
+		var s := die_symbols(i)
+		sw += s.sword
+		sh += s.shield
+		he += s.heart
+		var kind: String = table.dice[i].get_meta("sym", {}).get("kind", "")
+		if kind == "atk":
+			a += 1
+		elif kind == "def":
+			b += 1
+	var type := "damage"
+	if b > 0 and a == 0:
+		type = "block"
+	elif a > 0 and b > 0:
+		type = "block" if mixed_flip else "damage"
+	elif a == 0 and b == 0 and sh > sw:
+		type = "block"
+	var amount: int = sw + sh + int(d.add) + (int(enchants.get("whet", 0)) if type == "damage" else 0)
+	return {"type": type, "amount": amount, "dice": idx, "hearts": he, "mixed": a > 0 and b > 0}
+
+
+## What a row will do: damage, block, heal (or enchant) - for a symbol slot,
+## as its dice lie now.
+func box_effect(entry: Dictionary) -> String:
+	if entry.is_empty():
+		return ""
+	if symbol_mode and entry.def.effect == "symbol":
+		var o := sym_outcome(entry)
+		return o.type if not o.is_empty() else "damage"
+	return entry.def.effect
+
+
+func _use_symbol(e: Dictionary, at: int) -> void:
+	var o := sym_outcome(e)
+	if o.is_empty():
+		return
+	selected = ""
+	table.highlight([])
+	sheet_to = 0.0
+	acted = true
+	e.wrote = o.amount
+	match o.type:
+		"enchant":  # once a fight, then on till it ends
+			enchants[e.def.enchant] = enchants.get(e.def.enchant, 0) + 1
+			e.used = true
+			_pop(-1, e.def.name.to_upper(), Pal.GOLD)
+		"damage":
+			var d: Dictionary = e.def.duplicate()
+			d.effect = "damage"
+			if at >= 0 and at in reachable_enemies():
+				target = at
+			_auto_target()
+			for t in targets_for(d):
+				hit_enemy(t, o.amount)
+				_stun(t, d)
+		"block":
+			block += o.amount
+			_pop(-1, "+%d" % o.amount, Color(0.55, 0.7, 0.85))
+	if o.hearts > 0:
+		_heal(o.hearts)
+	if o.mixed:
+		mixed_flip = not mixed_flip
+	if mode != "fight":
+		return
+	spent.append_array(o.dice)
+	table.spend(o.dice)
+	_after_box()
+
+
+## The d20 on 19 or 20: the big hit or the big heal, then it's spent for the fight.
+func _use_d20(e: Dictionary, at: int) -> void:
+	var v := d20()
+	if v < 19:
+		return
+	var n: int = Data.SYM_D20[v][0 if e.def.d20 == "hit" else 1]
+	selected = ""
+	table.highlight([])
+	acted = true
+	if e.def.d20 == "hit":
+		if at >= 0 and at in reachable_enemies():
+			target = at
+		_auto_target()
+		if target >= 0:
+			hit_enemy(target, n)
+	else:
+		_heal(n)
+	for i in free_dice():
+		if table.dice[i].sides == 20:
+			table.retire(table.dice[i])
+			break
+	if mode == "fight":
+		_after_box()
+
+
+## BASIC: one die used on its own - its swords hit (tap who), its shields
+## block, its heart heals. False if it has nothing on it (or can't be used).
+func use_die(i: int) -> bool:
+	if not symbol_mode or mode != "fight" or busy or not rolled or table.state != "idle" or pending_blow > 0:
+		return false
+	if not i in free_dice():
+		return false
+	var s := die_symbols(i)
+	if _sym_total(s) == 0:
+		return false
+	selected = ""
+	table.highlight([])
+	acted = true
+	spent.append(i)
+	table.spend([i])
+	if s.shield > 0:
+		block += s.shield
+		_pop(-1, "+%d" % s.shield, Color(0.55, 0.7, 0.85))
+	if s.heart > 0:
+		_heal(s.heart)
+	if s.sword > 0:  # tap the enemy it hits
+		pending_blow = s.sword + enchants.get("whet", 0)
+		blows_left = 1
+		pending_def = {"target": "one"}
+	_after_box()
+	return true
 
 
 func toggle_keep(d) -> void:
@@ -726,7 +986,11 @@ func tap_box(id: String, by_hand := false) -> void:
 		selected = id
 		table.highlight(box_dice(entry))  # the dice it would use hop up
 		return
-	if by_hand and entry.def.effect == "damage":  # an attack: tap who it hits
+	if id == "one":  # BASIC: tapped again, let go (a die's tapped to use one)
+		selected = ""
+		table.highlight([])
+		return
+	if by_hand and box_effect(entry) == "damage":  # an attack: tap who it hits
 		selected = ""
 		table.highlight([])
 		return
@@ -739,7 +1003,7 @@ func strike(i: int) -> bool:
 	if mode != "fight" or busy or selected == "" or pending_blow > 0 or not i in reachable_enemies():
 		return false
 	var entry := _entry(selected)
-	if entry.is_empty() or entry.def.effect != "damage" or preview(entry) < 0:
+	if entry.is_empty() or box_effect(entry) != "damage" or preview(entry) < 0:
 		return false
 	target = i
 	use_box(selected, i)
@@ -780,6 +1044,12 @@ func use_box(id: String, at := -1) -> void:
 	var e := _entry(id)
 	var n := preview(e)
 	if n < 0:
+		return
+	if symbol_mode and e.def.effect == "symbol":
+		_use_symbol(e, at)
+		return
+	if symbol_mode and e.def.has("d20"):
+		_use_d20(e, at)
 		return
 	var used: Array = Rules.used(e.def.need, dice_values(), d20())
 	var dice: Array = _dice_for(used, e.def.need)
@@ -957,7 +1227,7 @@ func end_turn() -> void:
 ## boxes crossed out, END TURN reads REFRESH (Martin: "use up a full turn to
 ## refresh them").
 func can_refresh() -> bool:
-	return mode == "fight" and not busy and not rolled and not acted and table.state == "idle" 		and card.any(func(x): return x.used)
+	return not symbol_mode and mode == "fight" and not busy and not rolled and not acted and table.state == "idle" 		and card.any(func(x): return x.used)
 
 
 ## Every box back, and the turn is over.
@@ -1168,7 +1438,7 @@ func preview_card(find: String) -> Array:
 			"two":
 				g.right = find
 				g.left = ""
-	var out := Rules.card_for(g, up, ov)
+	var out := _symbol_card(ov) if symbol_mode else Rules.card_for(g, up, ov)
 	for e in out:
 		var was := _entry(e.id)
 		e.used = was.get("used", false)
@@ -1178,7 +1448,7 @@ func preview_card(find: String) -> Array:
 
 ## The equipment the class can hold.
 func class_gear() -> Array:
-	var holds: Array = Data.CLASSES.fighter.holds
+	var holds: Array = Data.CLASSES.fighter.holds if not symbol_mode else ["accessory"]  # (symbol dice: weapons and shields wait)
 	return Data.GEAR.keys().filter(func(g): return Data.GEAR[g].slot in holds)
 
 
@@ -1186,6 +1456,10 @@ func class_gear() -> Array:
 ## row that already hits the front row wouldn't).
 func _changes_something(o: String) -> bool:
 	var ov: Dictionary = Data.OVERLAYS[o]
+	if ov.get("symbol", false) != symbol_mode and ov.has("enchant"):  # enchantments: symbol dice only
+		return false
+	if symbol_mode:
+		return ov.get("row", "") != "any" and (ov.has("adds") or ov.get("row", "") in Data.SYM_ROWS)
 	if ov.has("adds"):
 		return true
 	var now: Array = Rules.card_for(gear, upgraded, overlays).filter(func(e): return e.id == ov.row)
@@ -1406,6 +1680,13 @@ func next_rotation() -> void:
 	_save_settings()
 
 
+## The SYMBOL DICE button: on or off (the next fight deals its dice and card).
+func toggle_symbols() -> void:
+	symbol_mode = not symbol_mode
+	Rules.small = small_numbers or symbol_mode
+	_save_settings()
+
+
 ## The SMALL NUMBERS button: on or off - your health and the enemies' (now)
 ## rescaled to match.
 func toggle_small() -> void:
@@ -1455,6 +1736,7 @@ func _save_settings() -> void:
 	cf.set_value("screen", "auto_card", auto_card)
 	cf.set_value("play", "fixed", fixed_amounts)
 	cf.set_value("play", "small", small_numbers)
+	cf.set_value("play", "symbols", symbol_mode)
 	cf.save(SETTINGS)
 
 
@@ -1465,7 +1747,8 @@ func _load_settings() -> void:
 		auto_card = bool(cf.get_value("screen", "auto_card", true))
 		fixed_amounts = bool(cf.get_value("play", "fixed", true))  # (a new key: on for everyone to start)
 		small_numbers = bool(cf.get_value("play", "small", true))
-	Rules.small = small_numbers
+		symbol_mode = bool(cf.get_value("play", "symbols", true))
+	Rules.small = small_numbers or symbol_mode
 	Rules.fixed = fixed_amounts
 	if not rotation in ROTATIONS:
 		rotation = "auto"

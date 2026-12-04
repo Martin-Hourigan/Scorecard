@@ -385,6 +385,8 @@ func tap(p: Vector2) -> void:
 				game.tip = "charm:" + ch
 				return
 			var d = game.table.die_at(p)
+			if d != null and game.symbol_mode and (game.selected == "one" or game.rolls_left <= 0) and game.use_die(game.table.dice.find(d)):
+				return  # BASIC: a die used on its own
 			if d != null:
 				game.toggle_keep(d)
 			elif game.L.cup.grow(4).has_point(p):
@@ -533,16 +535,16 @@ func _draw_card() -> void:
 		elif e.item != "" and e.get("overlay", "") == "":  # one row to the next on an item's card: a faint fold
 			for x in range(int(rc.position.x) + 3, int(rc.end.x) - 3, 2):
 				draw_rect(Rect2(x, rc.end.y - 1, 1, 1), Data.GEAR[e.item].color.lerp(Pal.PAPER, 0.4))
-		if e.def.get("always", false):  # a ring by the name: always there
+		if e.def.get("always", false) and not game.symbol_mode:  # a ring by the name: always there (symbol dice: they all are)
 			draw_arc(Vector2(rc.position.x + Pal.width(e.def.name) + 5, y + 4), 2.0, 0.0, TAU, 8, Pal.PENCIL, 1.0)
 		var right := Vector2(rc.end.x - 3, y + 2)
 		if e.used:  # crossed out, what it did written in
 			draw_rect(Rect2(rc.position.x + 1, y + 4, Pal.width(e.def.name) + 2, 1), Pal.INK)
 			_text_right(right, _amount_text(e.def, e.wrote) if e.wrote > 0 else "X", Pal.PENCIL)
-		elif rolled:
+		elif rolled and e.id != "one":  # (BASIC: a die is tapped; no number)
 			var n: int = game.preview(e)
 			_text_right(right, _amount_text(e.def, n) if n >= 0 else "-", Pal.RED if n >= 0 else Pal.PENCIL)
-		_effect_icon(Vector2(rc.end.x - 10, y + 8), e.def.effect)
+		_effect_icon(Vector2(rc.end.x - 10, y + 8), game.box_effect(e) if not e.def.get("empty", false) else "")
 		var also_x := rc.end.x - 17 - (7 if e.def.get("target", "one") != "one" else 0)
 		for k in e.def.get("also", {}):  # and what else it does, smaller sign beside
 			_effect_icon(Vector2(also_x, y + 8), k)
@@ -926,7 +928,7 @@ func _draw_you() -> void:
 	for band in [8, cup.size.y - 9]:
 		for x in range(int(cup.position.x + 3), int(cup.end.x - 3), 3):
 			draw_rect(Rect2(Vector2(x, cup.position.y + band), Vector2(2, 1)), Color(0.86, 0.7, 0.42))
-	var rolls: int = Data.PLAYER.rolls + game.count_of("rolls")
+	var rolls: int = game.roll_count()
 	for i in rolls:
 		var lit: bool = i < game.rolls_left
 		draw_circle(Vector2(cup.get_center().x + (i - (rolls - 1) * 0.5) * 9.0, cup.get_center().y + 2), 3.0,
@@ -950,7 +952,7 @@ func item_lines(item: String, plus := false) -> Array:
 	var up: Array = game.upgraded + ([item] if plus else [])
 	var it: Dictionary = Rules.item(item, up)
 	var out := []
-	out.append([{"hand": "ONE HAND", "two": "TWO HANDS", "accessory": "ACCESSORY", "weapon": "WEAPON", "shield": "SHIELD"}[it.slot], Pal.PENCIL])
+	out.append([{"hand": "ONE HAND", "two": "TWO HANDS", "accessory": "ACCESSORY", "weapon": "WEAPON", "shield": "SHIELD", "dice": "DICE"}[it.slot], Pal.PENCIL])
 	for need in it.get("rows", {}):
 		var r: Dictionary = Data.STANDARD[need].duplicate()
 		out.append([Data.need_text(need), Pal.PENCIL])
@@ -1058,6 +1060,10 @@ func overlay_lines(o: String) -> Array:
 		out.append(["+X%s" % ov.mult, ink, false, row_effect])
 	if ov.has("target"):
 		out.append([Data.TARGET_TEXT[ov.target], ink])
+	if ov.has("enchant"):
+		out.append(["ENCHANT:", ink])
+		for l in Data.ENCHANTS[ov.enchant].lines:
+			out.append([l, ink])
 	if ov.get("stun", false):
 		out.append(["STUN", ink])
 	if ov.get("spill", false):
@@ -2014,7 +2020,7 @@ func will_hit() -> Array:
 	if game.mode != "fight" or game.selected == "":
 		return []
 	var e: Dictionary = game._entry(game.selected)
-	if e.is_empty() or e.def.effect != "damage":
+	if e.is_empty() or game.box_effect(e) != "damage":
 		return []
 	return game.reachable_enemies()  # any of them can be tapped to take it
 
@@ -2328,17 +2334,18 @@ func _draw_cog() -> void:
 
 func options_rects() -> Dictionary:
 	var m := _mid()
-	var sheet := Rect2(m.x - 70, m.y - 64, 140, 170)
+	var sheet := Rect2(m.x - 70, m.y - 74, 140, 196)
 	var in_run: bool = game.mode != "menu"
 	return {
 		"sheet": sheet,
-		"rotation": Rect2(m.x - 60, m.y - 38, 120, 14),
-		"auto": Rect2(m.x - 60, m.y - 18, 120, 14),
-		"fixed": Rect2(m.x - 60, m.y + 2, 120, 14),
-		"small": Rect2(m.x - 60, m.y + 22, 120, 14),
-		"keywords": Rect2(m.x - 60, m.y + 42, 120, 14),
-		"menu": Rect2(m.x - 60, m.y + 62, 120, 14) if in_run else Rect2(),
-		"back": Rect2(m.x - 30, m.y + 84, 60, 14),
+		"rotation": Rect2(m.x - 60, m.y - 48, 120, 14),
+		"auto": Rect2(m.x - 60, m.y - 28, 120, 14),
+		"fixed": Rect2(m.x - 60, m.y - 8, 120, 14),
+		"small": Rect2(m.x - 60, m.y + 12, 120, 14),
+		"symbols": Rect2(m.x - 60, m.y + 32, 120, 14),
+		"keywords": Rect2(m.x - 60, m.y + 52, 120, 14),
+		"menu": Rect2(m.x - 60, m.y + 72, 120, 14) if in_run else Rect2(),
+		"back": Rect2(m.x - 30, m.y + 94, 60, 14),
 	}
 
 
@@ -2354,6 +2361,7 @@ func _draw_options() -> void:
 	var labels := {"rotation": "ROTATION: " + game.rotation.to_upper(), "auto": "AUTO CARD: " + ("ON" if game.auto_card else "OFF"),
 		"fixed": "FIXED AMOUNTS: " + ("ON" if game.fixed_amounts else "OFF"), "keywords": "KEYWORDS",
 		"small": "SMALL NUMBERS: " + ("ON" if game.small_numbers else "OFF"),
+		"symbols": "SYMBOL DICE: " + ("ON" if game.symbol_mode else "OFF"),
 		"menu": "QUIT TO MENU", "back": "BACK"}
 	for k in labels:
 		var b: Rect2 = r[k]
@@ -2389,6 +2397,8 @@ func _options_input(e: InputEvent) -> bool:
 			game.toggle_fixed()
 		elif r.small.has_point(e.position):
 			game.toggle_small()
+		elif r.symbols.has_point(e.position):
+			game.toggle_symbols()
 		elif r.menu.size.x > 0 and r.menu.has_point(e.position):
 			game.options_open = false
 			game.mode = "menu"
@@ -2433,6 +2443,8 @@ func charm_at(p: Vector2) -> String:
 ## What a row on the scorecard does, in words.
 func row_tip(e: Dictionary) -> Array:
 	var d: Dictionary = e.def
+	if game.symbol_mode and (d.effect == "symbol" or d.has("d20")):
+		return _sym_tip(e)
 	var out := []
 	var whose := ""
 	if e.get("item", "") != "":
@@ -2450,6 +2462,41 @@ func row_tip(e: Dictionary) -> Array:
 		out.append(["+%d" % Rules.sc(int(d.also[k])) + (" TARGET" if k == "damage" else ""), EFFECT_COLOR[k].darkened(0.2), false, k])
 	if d.get("always", false):
 		out.append(["STAPLE", Pal.PENCIL])
+	return out
+
+
+## A symbol slot's tip: what it needs, what its dice add up to, what it
+## does with them.
+func _sym_tip(e: Dictionary) -> Array:
+	var d: Dictionary = e.def
+	var out := [[d.name.to_upper(), Pal.INK], ["NEEDS: " + Data.need_text(d.need), Pal.PENCIL]]
+	if d.has("d20"):
+		out.append(["19: %d  20: %d" % [Data.SYM_D20[19][0 if d.d20 == "hit" else 1], Data.SYM_D20[20][0 if d.d20 == "hit" else 1]], EFFECT_COLOR[d.effect].darkened(0.2), false, d.effect])
+		out.append(["THEN THE D20 IS SPENT", Pal.PENCIL])
+		return out
+	if d.get("empty", false):
+		out.append(["EMPTY: A CARD GOES HERE", Pal.PENCIL])
+		return out
+	if e.id == "one":
+		out.append(["TAP A DIE: ITS SWORDS HIT", Pal.PENCIL])
+		out.append(["ITS SHIELDS BLOCK", Pal.PENCIL])
+		out.append(["ITS HEART HEALS", Pal.PENCIL])
+		return out
+	if d.has("enchant"):
+		out.append(["ENCHANT:", Pal.INK])
+		for l in Data.ENCHANTS[d.enchant].lines:
+			out.append([l, Pal.INK])
+		out.append(["ONCE A FIGHT", Pal.PENCIL])
+		return out
+	out.append(["THE DICE'S SYMBOLS +%d" % int(d.add), Pal.INK])
+	out.append(["ORANGE: HIT  BLUE: BLOCK", Pal.PENCIL])
+	out.append(["BOTH: HIT THEN BLOCK", Pal.PENCIL])
+	var extra := _keyword_of(d)
+	if extra != "":
+		out.append([extra.strip_edges(), Pal.RED.darkened(0.25)])
+	var o: Dictionary = game.sym_outcome(e)
+	if not o.is_empty():
+		out.append(["NOW: %d" % o.amount, EFFECT_COLOR.get(o.type, Pal.INK).darkened(0.2), false, o.type])
 	return out
 
 
@@ -2484,6 +2531,8 @@ func _draw_tip() -> void:
 		if game.poison > 0:
 			lines.append(["POISON %d" % game.poison, VENOM.darkened(0.3)])
 		lines.append(["GOLD %d" % game.gold, Pal.GOLD.darkened(0.35)])
+		for k in game.enchants:
+			lines.append(["ENCHANTED: " + Data.ENCHANTS[k].name.to_upper() + (" X%d" % game.enchants[k] if game.enchants[k] > 1 else ""), Pal.INK])
 	elif game.tip.begins_with("charm:"):
 		var c: String = game.tip.substr(6)
 		near = Rect2(game.L.charms - Vector2(5, 5), Vector2(10, 10))
