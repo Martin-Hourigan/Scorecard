@@ -543,7 +543,14 @@ func _draw_card() -> void:
 			_text_right(right, _amount_text(e.def, e.wrote) if e.wrote > 0 else "X", Pal.PENCIL)
 		elif rolled and e.id != "one":  # (BASIC: a die is tapped; no number)
 			var n: int = game.preview(e)
-			_text_right(right, _amount_text(e.def, n) if n >= 0 else "-", Pal.RED if n >= 0 else Pal.PENCIL)
+			var mo: Dictionary = game.marked_outcome(e) if game.marked_mode and not e.def.get("empty", false) else {}
+			if not mo.is_empty() and mo.damage > 0 and mo.block > 0:  # (marked dice: a hit and a block both)
+				var both := "%d+%d" % [mo.damage, mo.block]
+				_text_right(right, both, Pal.RED)
+			else:
+				_text_right(right, _amount_text(e.def, n) if n >= 0 else "-", Pal.RED if n >= 0 else Pal.PENCIL)
+			if not mo.is_empty() and not mo.stars.is_empty():  # a star in it: a small gold one by the number
+				draw_rect(Rect2(right.x - Pal.width(str(n)) - 6, y + 3, 3, 3), Pal.GOLD)
 		_effect_icon(Vector2(rc.end.x - 10, y + 8), game.box_effect(e) if not e.def.get("empty", false) else "")
 		var also_x := rc.end.x - 17 - (7 if e.def.get("target", "one") != "one" else 0)
 		for k in e.def.get("also", {}):  # and what else it does, smaller sign beside
@@ -2363,7 +2370,7 @@ func _draw_options() -> void:
 	var labels := {"rotation": "ROTATION: " + game.rotation.to_upper(), "auto": "AUTO CARD: " + ("ON" if game.auto_card else "OFF"),
 		"fixed": "FIXED AMOUNTS: " + ("ON" if game.fixed_amounts else "OFF"), "keywords": "KEYWORDS",
 		"small": "SMALL NUMBERS: " + ("ON" if game.small_numbers else "OFF"),
-		"symbols": "SYMBOL DICE: " + ("ON" if game.symbol_mode else "OFF"),
+		"symbols": "DICE: " + game.dice_mode().to_upper(),
 		"menu": "QUIT TO MENU", "back": "BACK"}
 	for k in labels:
 		var b: Rect2 = r[k]
@@ -2400,7 +2407,7 @@ func _options_input(e: InputEvent) -> bool:
 		elif r.small.has_point(e.position):
 			game.toggle_small()
 		elif r.symbols.has_point(e.position):
-			game.toggle_symbols()
+			game.cycle_dice()
 		elif r.menu.size.x > 0 and r.menu.has_point(e.position):
 			game.options_open = false
 			game.mode = "menu"
@@ -2455,6 +2462,12 @@ func row_tip(e: Dictionary) -> Array:
 		whose += (" + " if whose != "" else "") + Data.OVERLAYS[e.overlay].name.to_upper()
 	out.append([d.name.to_upper() + ("  - " + whose if whose != "" else ""), Pal.INK])
 	out.append(["NEEDS: " + Data.need_text(d.need), Pal.PENCIL])
+	if game.marked_mode:  # the marks on its dice say what it does
+		out.append(["SWORDS HIT FOR THEIR NUMBER", EFFECT_COLOR.damage.darkened(0.2)])
+		out.append(["SHIELDS BLOCK FOR THEIR NUMBER", EFFECT_COLOR.block.darkened(0.2)])
+		for md in Data.MARKED_DICE:  # each die's star
+			out.append([md.name + " STAR: " + Data.STARS[md.star], md.color.darkened(0.35)])
+		return out
 	var how := _tip_amount(d)
 	var who := ""
 	if d.effect == "damage":

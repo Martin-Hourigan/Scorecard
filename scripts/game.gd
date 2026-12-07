@@ -39,7 +39,8 @@ var stage  # the enemies' end of the table (3D)
 var L := {}  # the layout in use
 var rotation := "auto"  # the ROTATION setting
 var small_numbers := true  # the SMALL NUMBERS setting (Rules.small)
-var symbol_mode := true  # the SYMBOL DICE setting: orange / blue / green dice, symbols, slots (Data.SYM_*)
+var symbol_mode := false  # the SYMBOL DICE setting: orange / blue / green dice, symbols, slots (Data.SYM_*)
+var marked_mode := true  # the MARKED DICE setting: five dice, a number and a mark on every face (Data.MARKED_DICE)
 var enchants := {}  # symbol dice: enchantments on this fight (id -> how many)
 var picks: Array = []  # symbol dice: the dice tapped for the row picked (indices)
 var mixed_flip := false  # symbol dice: orange and blue together - false: next is a hit, true: block
@@ -505,7 +506,7 @@ func _start_fight(group: Array) -> void:
 	freeze_next = 0
 	steal_next = 0
 	seal_next = 0
-	table.set_dice(_symbol_dice() if symbol_mode else Rules.dice_for(gear, extra_dice, upgraded))
+	table.set_dice(_symbol_dice() if symbol_mode else (_marked_dice() if marked_mode else Rules.dice_for(gear, extra_dice, upgraded)))
 	_new_turn()
 	if charms.has("knot"):
 		block += Rules.sc(Data.CHARM_NUMBERS.knot)
@@ -719,10 +720,139 @@ func preview(entry: Dictionary) -> int:
 	if symbol_mode and entry.def.has("d20"):
 		var v := d20()
 		return Data.SYM_D20[v][0 if entry.def.d20 == "hit" else 1] if v >= 19 else -1
+	if marked_mode and not entry.def.get("empty", false):
+		var mo := marked_outcome(entry)
+		return -1 if mo.is_empty() else (mo.damage if mo.damage > 0 else mo.block)
 	var n := Rules.amount(entry.def, dice_values(), d20())
 	if n >= 0 and entry.id == "pair" and charms.has("whetstone"):
 		n += Rules.sc(Data.CHARM_NUMBERS.whetstone)
 	return n
+
+
+# ── Marked dice (a mode) ───────────────────────────────────────────────────────
+
+## The dice for MARKED DICE: your usual ones, the d6s made the five marked
+## dice (each its own colour and layout).
+func _marked_dice() -> Array:
+	var out: Array = Rules.dice_for(gear, extra_dice, upgraded)
+	var k := 0
+	for i in out.size():
+		if out[i][0] == 6 and k < Data.MARKED_DICE.size():
+			var md: Dictionary = Data.MARKED_DICE[k]
+			out[i] = [6, md.color, {"kind": "marked", "marks": md.marks, "star": md.star, "name": md.name}]
+			k += 1
+	return out
+
+
+## A die's mark as it lies ("sword", "shield", "star", "blank"; "" if it's
+## not a marked die).
+func die_mark(i: int) -> String:
+	var sym: Dictionary = table.dice[i].get_meta("sym", {})
+	if sym.get("kind", "") != "marked":
+		return ""
+	return sym.marks[clampi(_value(i), 1, 6) - 1]
+
+
+## What a row does with the dice it'd use (its pattern from their numbers):
+## its swords' numbers hit, its shields' block, each star does its die's
+## special - {damage, block, stars: [[special, number]], dice}; {} if its
+## pattern isn't there.
+func marked_outcome(e: Dictionary) -> Dictionary:
+	if Rules.amount(e.def, dice_values(), d20()) < 0:
+		return {}
+	var used: Array = Rules.used(e.def.need, dice_values(), d20())
+	var idx: Array = _dice_for(used, e.def.need)
+	var sw := 0
+	var sh := 0
+	var other := 0
+	var stars := []
+	for i in idx:
+		var v := _value(i)
+		match die_mark(i):
+			"sword":
+				sw += v
+			"shield":
+				sh += v
+			"star":
+				stars.append([table.dice[i].get_meta("sym").star, v])
+			"blank":
+				pass
+			_:  # a die that isn't marked (the d20, an extra): it counts the row's own way
+				other += v
+	if e.def.effect == "block":
+		sh += other
+	elif e.def.effect == "damage":
+		sw += other
+	return {"damage": Rules.sc(sw) if sw > 0 else 0, "block": Rules.sc(sh) if sh > 0 else 0, "stars": stars, "dice": idx}
+
+
+func _use_marked(e: Dictionary, at: int) -> void:
+	var o := marked_outcome(e)
+	if o.is_empty():
+		return
+	e.used = not e.def.get("always", false)
+	e.wrote = o.damage + o.block
+	selected = ""
+	table.highlight([])
+	sheet_to = 0.0
+	acted = true
+	if at >= 0 and at in reachable_enemies():
+		target = at
+	var hit_any: bool = o.damage > 0 or o.stars.any(func(s): return s[0] in ["boost", "cleave", "stun"])
+	if hit_any:
+		_auto_target()
+	if o.damage > 0:
+		for t in targets_for(e.def):
+			hit_enemy(t, o.damage)
+			_stun(t, e.def)
+	if o.block > 0:
+		block += o.block
+		_pop(-1, "+%d" % o.block, Color(0.55, 0.7, 0.85))
+	for s in o.stars:  # each star: its die's special
+		var n := Rules.sc(int(s[1]))
+		match s[0]:
+			"heal":
+				_heal(n)
+			"stun":
+				if target >= 0:
+					_stun(target, {"stun": true})
+			"cleave":
+				for k in reachable_enemies():
+					if k != target:
+						hit_enemy(k, n)
+						break
+			"boost":
+				if target >= 0 and alive(target):
+					hit_enemy(target, n)
+			"guard":
+				block += n * 2
+				_pop(-1, "+%d" % (n * 2), Color(0.55, 0.7, 0.85))
+		if mode != "fight":
+			return
+	if mode != "fight":
+		return
+	spent.append_array(o.dice)
+	table.spend(o.dice)
+	if card.all(func(x): return x.used or x.def.get("always", false)):
+		for x in card:
+			x.used = false
+			x.wrote = 0
+	_after_box()
+
+
+## The DICE button: marked, symbols, classic in turn (the next fight deals
+## its dice and card).
+func cycle_dice() -> void:
+	var at := Data.DICE_MODES.find(dice_mode())
+	var next: String = Data.DICE_MODES[(at + 1) % Data.DICE_MODES.size()]
+	symbol_mode = next == "symbols"
+	marked_mode = next == "marked"
+	Rules.small = small_numbers or symbol_mode
+	_save_settings()
+
+
+func dice_mode() -> String:
+	return "symbols" if symbol_mode else ("marked" if marked_mode else "classic")
 
 
 # ── Symbol dice (a mode) ───────────────────────────────────────────────────────
@@ -878,6 +1008,10 @@ func box_effect(entry: Dictionary) -> String:
 	if symbol_mode and entry.def.effect == "symbol":
 		var o := sym_outcome(entry, picks if entry.id == selected and picks.size() >= dice_needed(entry) else [])
 		return o.type if not o.is_empty() else "damage"
+	if marked_mode and rolled:
+		var mo := marked_outcome(entry)
+		if not mo.is_empty():
+			return "damage" if mo.damage > 0 else ("block" if mo.block > 0 else ("heal" if mo.stars.any(func(s): return s[0] == "heal") else "damage"))
 	return entry.def.effect
 
 
@@ -1125,6 +1259,9 @@ func use_box(id: String, at := -1) -> void:
 	if symbol_mode and e.def.has("d20"):
 		picks = []
 		_use_d20(e, at)
+		return
+	if marked_mode and not e.def.get("empty", false):
+		_use_marked(e, at)
 		return
 	var used: Array = Rules.used(e.def.need, dice_values(), d20())
 	var dice: Array = _dice_for(used, e.def.need)
@@ -1812,6 +1949,7 @@ func _save_settings() -> void:
 	cf.set_value("play", "fixed", fixed_amounts)
 	cf.set_value("play", "small", small_numbers)
 	cf.set_value("play", "symbols", symbol_mode)
+	cf.set_value("play", "dice", dice_mode())
 	cf.save(SETTINGS)
 
 
@@ -1822,7 +1960,9 @@ func _load_settings() -> void:
 		auto_card = bool(cf.get_value("screen", "auto_card", true))
 		fixed_amounts = bool(cf.get_value("play", "fixed", true))  # (a new key: on for everyone to start)
 		small_numbers = bool(cf.get_value("play", "small", true))
-		symbol_mode = bool(cf.get_value("play", "symbols", true))
+		var dm: String = str(cf.get_value("play", "dice", "marked"))  # (a new key: MARKED DICE for everyone to start)
+		symbol_mode = dm == "symbols"
+		marked_mode = dm == "marked"
 	Rules.small = small_numbers or symbol_mode
 	Rules.fixed = fixed_amounts
 	if not rotation in ROTATIONS:

@@ -597,6 +597,7 @@ const SYM_SIGNS := {
 	"sword": [".....##", "....###", "...###.", "#.###..", ".###...", ".##....", "#..#..."],
 	"shield": ["#######", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
 	"heart": [".##.##.", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
+	"star": ["...#...", "...#...", "#######", ".#####.", "..###..", ".##.##.", "#.....#"],
 }
 
 
@@ -604,6 +605,18 @@ const SYM_SIGNS := {
 ## small, or none - a dark ring), the number on top.
 func _paint_sym_face(img: Image, c: Vector2, value: int, sym: Dictionary, body: Color) -> void:
 	var shade := body.darkened(0.32)
+	if sym.kind == "marked":  # its mark behind (a blank: a ring), the number on top
+		var mark: String = sym.marks[value - 1]
+		if mark == "blank":
+			for y in range(-7, 8):
+				for x in range(-7, 8):
+					var rr := Vector2(x + 0.5, y + 0.5).length()
+					if rr <= 7.0 and rr >= 5.5:
+						img.set_pixel(int(c.x) + x, int(c.y) + y, shade)
+		else:
+			_paint_sign(img, c - Vector2(7, 7), SYM_SIGNS[mark], 2, body.darkened(0.45) if mark == "star" else shade)
+		PixelTex.draw_text(img, str(value), c, 2, Vector2.UP, ink)
+		return
 	var face = sym.faces[value - 1]
 	var sign := "sword" if sym.kind == "atk" else ("shield" if sym.kind == "def" else str(face))
 	var count: int = int(face) if sym.kind != "wild" else (1 if str(face) != "" else 0)

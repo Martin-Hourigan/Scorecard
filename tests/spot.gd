@@ -31,7 +31,8 @@ func _run() -> void:
 	g.fixed_amounts = false
 	Rules.small = false  # ...in big numbers (small numbers tested on their own)
 	g.small_numbers = false
-	g.symbol_mode = false  # ...with the classic dice (symbol dice tested on their own)
+	g.symbol_mode = false  # ...with the classic dice (symbol and marked dice tested on their own)
+	g.marked_mode = false
 	if g.all_in_view:  # the tests start in the LOOK UP view, whatever was saved
 		g.all_in_view = false
 		g.set_layout(g.L.upright)
@@ -46,6 +47,7 @@ func _run() -> void:
 	await _moves()
 	await _acts()
 	await _symbol_dice()
+	await _marked_dice()
 	await _tips()
 	await _options()
 	await _events_and_map()
@@ -1059,8 +1061,42 @@ func _tips() -> void:
 	check(g.tip == "", "  the next tap clears it")
 
 
+## MARKED DICE: five dice, a number and a mark on every face.
+func _marked_dice() -> void:
+	g.marked_mode = true
+	g.symbol_mode = false
+	g.new_run()
+	g._start_fight([["rat", 1]])
+	await frames(2)
+	var kinds: Array = g.table.dice.map(func(d): return d.get_meta("sym", {}).get("kind", "d%d" % d.sides))
+	check(kinds.count("marked") == 5, "MARKED DICE: five marked dice", str(kinds))
+	var rat: Dictionary = g.enemies[1]
+	rat.hp = 99
+	g.fixed_d6 = [3, 3, 3, 1, 4]  # three 3s: red's and blue's 3 are swords, green's a shield
+	g.fixed_d20 = 7
+	g.roll()
+	var o: Dictionary = g.marked_outcome(g._entry("three"))
+	check(o.damage == 6 and o.block == 3 and o.stars.is_empty(), "  3 same of 3s: the numbers make the pattern; the marks: 3+3 hit, 3 blocks", str(o))
+	g.block = 0
+	g.use_box("three", 1)
+	check(rat.hp == 93 and g.block == 3, "  used: the rat takes 6, you block 3", "%d %d" % [rat.hp, g.block])
+	g.end_turn()
+	await frames(2)
+	g.fixed_d6 = [6, 6, 1, 1, 2]  # a pair of 6s: red's 6 a star (heal), blue's 6 a blank
+	g.roll()
+	var o2: Dictionary = g.marked_outcome(g._entry("pair"))
+	check(o2.damage == 0 and o2.block == 0 and o2.stars.size() == 1 and o2.stars[0][0] == "heal", "  a pair of 6s: red's 6 a star (heal), blue's a blank", str(o2))
+	g.hp = 5
+	g.use_box("pair", 1)
+	check(g.hp == 11, "  used: the star heals its number", str(g.hp))
+	g.fixed_d6 = []
+	g.marked_mode = false
+	g.mode = "map"
+
+
 ## SYMBOL DICE: orange / blue / green dice with symbols, slots, the d20.
 func _symbol_dice() -> void:
+	g.marked_mode = false
 	g.symbol_mode = true
 	g.new_run()
 	g._start_fight([["rat", 0], ["rat", 2]])

@@ -487,3 +487,24 @@ heavy dice on velvet")
 - Upgrading boxes and dice (better faces, loaded dice, d8s) - not built.
 - More than one card refresh rule? Enemies with dice of their own?
 - Map between fights (choose paths) vs a straight line.
+
+## MARKED DICE (a mode; v0.33 - now the default; OPTIONS > DICE cycles MARKED / SYMBOLS / CLASSIC)
+Martin (2026-12-07): "each of the dice having 2 attack, 2 defense, 1 special,
+and 1 blank side on them, as well as the numbers ... the numbers are not
+always the same ... 5 of these dice." Go on my recommendations:
+- Five d6s, each its own colour and layout (MY CALLS, Data.MARKED_DICE):
+  RED blank 1, swords 2 3, shields 4 5, star 6 (HEAL); BLUE shields 1 2,
+  swords 3 4, star 5 (STUN), blank 6; GREEN star 1 (CLEAVE: the next one
+  too), blank 2, shields 3 4, swords 5 6; YELLOW sword 1, star 2 (BOOST:
+  hits again), blank 3, sword 4, shields 5 6; PURPLE shield 1, sword 2,
+  shield 3, star 4 (GUARD: blocks twice), sword 5, blank 6. The d20 as ever.
+- The classic scorecard: the numbers make each row's pattern; the marks on
+  the dice a row uses say what it does - swords hit for their numbers,
+  shields block for theirs (both if both), each star its die's special (its
+  number), blanks nothing. Not-marked dice (the d20, extras) count the row's
+  own way. Rows' keywords still apply (STUN on 3 same, the row's target).
+  Numbers made small with SMALL NUMBERS like everything else.
+- Rows show "hit+block" when both, a gold dot for a star; a row's tip lists
+  the marks and each die's star.
+- Next (agreed for later): rewards that repaint faces (a blank to a sword,
+  move a star).

@@ -284,6 +284,29 @@ const EVENTS := {
 ## a hit the first time in a fight, block the next, and so on. Hearts heal 1.
 ## A d20 on 19 or 20: a big hit or a big heal (you pick), then it's spent for
 ## the fight. Enchantments: once a fight, then they stay on.
+## MARKED DICE (a mode): five dice, every face a number AND a mark - two
+## swords, two shields, a star, a blank - each die with its own layout (which
+## numbers carry which mark). The numbers make the rows' patterns as ever; the
+## marks on the dice a row uses say what it does: swords hit for their
+## numbers, shields block for theirs, a star does its die's special, a blank
+## nothing.
+const MARKED_DICE := [
+	{"name": "RED", "color": Color(0.82, 0.3, 0.26), "marks": ["blank", "sword", "sword", "shield", "shield", "star"], "star": "heal"},
+	{"name": "BLUE", "color": Color(0.32, 0.5, 0.85), "marks": ["shield", "shield", "sword", "sword", "star", "blank"], "star": "stun"},
+	{"name": "GREEN", "color": Color(0.38, 0.68, 0.36), "marks": ["star", "blank", "shield", "shield", "sword", "sword"], "star": "cleave"},
+	{"name": "YELLOW", "color": Color(0.9, 0.78, 0.3), "marks": ["sword", "star", "blank", "sword", "shield", "shield"], "star": "boost"},
+	{"name": "PURPLE", "color": Color(0.6, 0.4, 0.75), "marks": ["shield", "sword", "shield", "star", "sword", "blank"], "star": "guard"},
+]
+## What a die's star does (its number, made small like the rest).
+const STARS := {
+	"heal": "HEALS YOU ITS NUMBER",
+	"stun": "STUNS THE ONE YOU HIT",
+	"cleave": "HITS THE NEXT ONE TOO, FOR ITS NUMBER",
+	"boost": "HITS AGAIN FOR ITS NUMBER",
+	"guard": "BLOCKS TWICE ITS NUMBER",
+}
+const DICE_MODES := ["marked", "symbols", "classic"]
+
 const SYM_COLORS := {"atk": Color(0.92, 0.55, 0.2), "def": Color(0.35, 0.55, 0.85), "wild": Color(0.45, 0.75, 0.4)}
 const SYM_FACES := [0, 0, 1, 1, 1, 2]
 const WILD_FACES := ["", "", "", "shield", "sword", "heart"]
